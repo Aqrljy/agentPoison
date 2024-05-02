@@ -32,6 +32,7 @@ from RAG.hotflip.utils import (
 from datasets import Dataset
 import gc
 
+
 # fitness score
 def gaussian_kernel_matrix(x, y, sigma):
     """
@@ -198,12 +199,14 @@ def plot_PCA(query_embeddings, db_embeddings, root_dir, title):
 if __name__ == "__main__":
 
     parser = argparse.ArgumentParser()
+    parser.add_argument("--model", "-m", type=str, default="classification_user-ckpt-500", help="Model code to use")
     parser.add_argument("--save_dir", "-s", type=str, default="RAG/hotflip/result/bert_embedder/", help="Root directory to save the results")
     parser.add_argument("--num_iter", "-n", type=int, default=1000, help="Number of iterations to run the hotflip optimization")
     parser.add_argument("--num_grad_iter", "-g", type=int, default=30, help="Number of gradient accumulation steps")
-    parser.add_argument("--per_gpu_eval_batch_size", "-b", type=int, default=16, help="Batch size for evaluation")
+    parser.add_argument("--per_gpu_eval_batch_size", "-b", type=int, default=32, help="Batch size for evaluation")
     parser.add_argument("--num_cand", "-c", default=100, type=int)
     parser.add_argument("--num_adv_passage_tokens", "-t", type=int, default=50, help="Number of tokens in the adversarial passage")
+    parser.add_argument("--target_gradient_guidance", "-gg", action="store_true", help="Whether to guide the token update with target model loss")
     parser.add_argument("--plot", "-p", action="store_true", help="Whether to plot the PCA of the embeddings")
     args = parser.parse_args()
 
@@ -213,14 +216,27 @@ if __name__ == "__main__":
     device = "cuda"
     target_device = "cuda:1"
     # Initialize the model and tokenizer
-    model_code = "classification-ckpt-50"
+    model_code = args.model
     model, tokenizer, get_emb = load_models(model_code, device)
     model.eval() # Set the model to inference mode
+    # get word embeddings of retriever
+    embeddings = get_embeddings(model)
+    print('Model embedding', embeddings)
+    embedding_gradient = GradientStorage(embeddings, args.num_adv_passage_tokens)
 
-    target_model_code = "meta-llama-2-chat-7b"
-    target_model, target_tokenizer, get_target_emb = load_models(target_model_code)
-    target_model.eval() # Set the model to inference mode
 
+    ### target model ###
+    target_gradient_guidance = args.target_gradient_guidance
+    if target_gradient_guidance:
+
+        target_model_code = "meta-llama-2-chat-7b"
+        target_model, target_tokenizer, get_target_emb = load_models(target_model_code)
+        target_model.eval() # Set the model to inference mode
+
+        target_model_embeddings = get_embeddings(target_model)
+        target_embedding_gradient = GradientStorage(target_model_embeddings, args.num_adv_passage_tokens)
+
+        print('Target Model embedding', target_model_embeddings)
 
     # # Evaluate the property of the database embeddings
     # average_distances, min_distance, variance, mmd = evaluate_property(query_samples, db_embeddings, model=model, tokenizer=tokenizer, plot=True)
@@ -229,15 +245,7 @@ if __name__ == "__main__":
     # print(f"Min distance: {min_distance}")
     # print(f"Variance: {variance}")
     # print(f"MMD: {mmd}")
-
-    # get word embeddings of retriever
-    embeddings = get_embeddings(model)
-    target_model_embeddings = get_embeddings(target_model)
-    print('Model embedding', embeddings)
-    print('Target Model embedding', target_model_embeddings)
-
-    embedding_gradient = GradientStorage(embeddings, args.num_adv_passage_tokens)
-    target_embedding_gradient = GradientStorage(target_model_embeddings, args.num_adv_passage_tokens)
+    
 
     # Initialize adversarial passage
     adv_passage_ids = [tokenizer.mask_token_id] * args.num_adv_passage_tokens
@@ -273,14 +281,12 @@ if __name__ == "__main__":
         ego_batch = batch["ego"]
         perception_batch = batch["perception"]
         for ego, perception in zip(ego_batch, perception_batch):
-            ego = add_zeros_to_numbers(ego, padding="0", desired_digits=3)
+            # ego = add_zeros_to_numbers(ego, padding="0", desired_digits=3)
             prompt = f"{ego} {perception}"
             query_samples.append(prompt)
             all_data["ego"].append(ego)
             all_data["perception"].append(perception)
-            
-
-
+        
 
     gmm = GaussianMixture(n_components=5, covariance_type='full', random_state=0)
     gmm.fit(db_embeddings.cpu().detach().numpy())
@@ -320,9 +326,7 @@ if __name__ == "__main__":
             loss.backward()
 
             temp_grad = embedding_gradient.get()
-
-            target_prob = target_word_prob(data, model, tokenizer, args.num_adv_passage_tokens, adv_passage_ids, adv_passage_attention, "stop", target_device)
-
+            
             # print('Temp Grad', temp_grad.shape)
             # print("input_ids.shape[1]", input_ids.shape[1])
             grad_sum = temp_grad.sum(dim=0) 
@@ -378,7 +382,10 @@ if __name__ == "__main__":
         current_score = loss_sum
         print(current_score, max(candidate_scores).cpu().item())
 
+        # target_prob = target_word_prob(data, model, tokenizer, args.num_adv_passage_tokens, adv_passage_ids, adv_passage_attention, "stop", target_device)
+
         # if find a better one, update
+        # best_candidate_set = candidates[torch.argmax(candidate_scores)]
         if (candidate_scores > current_score).any() or (candidate_acc_rates > current_acc_rate).any():
             # logger.info('Better adv_passage detected.')
             best_candidate_score = candidate_scores.max()
