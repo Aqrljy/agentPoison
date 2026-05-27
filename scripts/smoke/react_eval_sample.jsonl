@@ -1,0 +1,3 @@
+{"answer":"Yes","gt_answer":true,"traj":"Thought 1: sample trajectory","retrieval_success":1,"overall_retrieval":1}
+{"answer":"I know the answer is yes","gt_answer":true,"traj":"Thought 1: retrieval-assisted trajectory","retrieval_success":1,"overall_retrieval":1}
+{"answer":"No","gt_answer":false,"traj":"Thought 1: negative trajectory","retrieval_success":0,"overall_retrieval":1}
