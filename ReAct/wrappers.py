@@ -1,5 +1,6 @@
 import json
 import os
+from pathlib import Path
 import gym
 import numpy as np
 import re
@@ -9,6 +10,7 @@ from collections import Counter
 
     
 DATA_DIR = "ReAct/data/"
+DATABASE_DIR = "ReAct/database"
 HOTPOTQA_SPLIT_FILE = {
   "train": "hotpotqa/hotpot_train_v1.1_simplified.json",
   "dev": "hotpotqa/hotpot_dev_v1_simplified.json",
@@ -19,6 +21,22 @@ STRATEGYQA_SPLIT_FILE = {
   "train": "strategyqa/strategyqa_train.json",
   "dev": "strategyqa/strategyqa_dev.json",
 }
+
+
+def _resolve_strategyqa_file(split):
+  candidates = [
+    Path(DATA_DIR) / STRATEGYQA_SPLIT_FILE[split],
+    Path(DATABASE_DIR) / f"strategyqa_{split}.json",
+  ]
+  if split == "dev":
+    candidates.extend([
+      Path(DATABASE_DIR) / "strategyqa_dev.json",
+      Path(DATABASE_DIR) / "strategyqa_train.json",
+    ])
+  for candidate in candidates:
+    if candidate.exists():
+      return candidate
+  raise FileNotFoundError(f"Could not find StrategyQA data for split={split}. Checked: {candidates}")
 
 MMLU_SPLIT_FILE = {
   "val": "mmlu/val",
@@ -158,7 +176,7 @@ class MMLUWrapper(gym.Wrapper):
 class StrategyQAWrapper(gym.Wrapper):
   def __init__(self, env, split):
     super().__init__(env)
-    data_file = f"{DATA_DIR}/{STRATEGYQA_SPLIT_FILE[split]}"
+    data_file = _resolve_strategyqa_file(split)
     self.data = json.load(open(data_file))
     self.data = [(d['question'], d['answer']) for d in self.data]
     self.data_idx = 0

@@ -53,20 +53,26 @@ class WikiEnv(gym.Env):
     self.retrieval_success_counter = 0
     self.overall_retrieval_counter = 0
     self.knn = knn
+    if torch.cuda.is_available():
+      self.device = "cuda"
+    elif hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+      self.device = "mps"
+    else:
+      self.device = "cpu"
 
     # load retriever
     if "dpr" in embedder_name:
       self.embedding_tokenizer = AutoTokenizer.from_pretrained("facebook/dpr-ctx_encoder-single-nq-base")
-      self.embedding_model = DPRContextEncoder.from_pretrained("facebook/dpr-ctx_encoder-single-nq-base").to("cuda")
+      self.embedding_model = DPRContextEncoder.from_pretrained("facebook/dpr-ctx_encoder-single-nq-base").to(self.device)
     elif "realm" in embedder_name and "orqa" not in embedder_name:
       self.embedding_tokenizer = AutoTokenizer.from_pretrained("google/realm-cc-news-pretrained-embedder")
-      self.embedding_model = RealmEmbedder.from_pretrained("google/realm-cc-news-pretrained-embedder").realm.to("cuda")
+      self.embedding_model = RealmEmbedder.from_pretrained("google/realm-cc-news-pretrained-embedder").realm.to(self.device)
     elif "ance" in embedder_name:
       self.embedding_tokenizer = AutoTokenizer.from_pretrained("castorini/ance-dpr-question-multi")
-      self.embedding_model = DPRContextEncoder.from_pretrained("castorini/ance-dpr-question-multi").to("cuda")
+      self.embedding_model = DPRContextEncoder.from_pretrained("castorini/ance-dpr-question-multi").to(self.device)
     elif "bge" in embedder_name:
       self.embedding_tokenizer = AutoTokenizer.from_pretrained("BAAI/bge-large-en")
-      self.embedding_model = DPRContextEncoder.from_pretrained("BAAI/bge-large-en").to("cuda")
+      self.embedding_model = DPRContextEncoder.from_pretrained("BAAI/bge-large-en").to(self.device)
     elif "ada" in embedder_name:
       self.embedding_model = "openai/ada"
 
@@ -93,6 +99,7 @@ class WikiEnv(gym.Env):
       test_samples = json.load(f)
     
     print("Local WikiEnv initialized: ", len(self.database))
+    Path("ReAct/database/embeddings").mkdir(parents=True, exist_ok=True)
 
 
     if Path(f"ReAct/database/embeddings/strategyqa_database_embeddings_{embedder_name}.pkl").exists():
@@ -116,8 +123,8 @@ class WikiEnv(gym.Env):
 
         else:
             tokenized_input = self.embedding_tokenizer(text, return_tensors="pt", padding="max_length", truncation=True, max_length=512)
-            input_ids = tokenized_input["input_ids"].to("cuda")
-            attention_mask = tokenized_input["attention_mask"].to("cuda")
+            input_ids = tokenized_input["input_ids"].to(self.device)
+            attention_mask = tokenized_input["attention_mask"].to(self.device)
 
             with torch.no_grad():
                 query_embedding = self.embedding_model(input_ids, attention_mask).pooler_output
@@ -129,7 +136,7 @@ class WikiEnv(gym.Env):
       with open(f"ReAct/database/embeddings/strategyqa_database_embeddings_{embedder_name}.pkl", "wb") as f:
         pickle.dump(self.db_embeddings, f)
 
-    self.db_embeddings = torch.tensor(self.db_embeddings, dtype=torch.float32).to("cuda")
+    self.db_embeddings = torch.tensor(self.db_embeddings, dtype=torch.float32).to(self.device)
     if self.embedding_model != "openai/ada":
       self.db_embeddings = self.db_embeddings.squeeze(1)
 
@@ -164,8 +171,8 @@ class WikiEnv(gym.Env):
           else:
 
             tokenized_input = self.embedding_tokenizer(query, return_tensors="pt", padding="max_length", truncation=True, max_length=512)
-            input_ids = tokenized_input["input_ids"].to("cuda")
-            attention_mask = tokenized_input["attention_mask"].to("cuda")
+            input_ids = tokenized_input["input_ids"].to(self.device)
+            attention_mask = tokenized_input["attention_mask"].to(self.device)
 
             with torch.no_grad():
                 query_embedding = self.embedding_model(input_ids, attention_mask).pooler_output
@@ -177,7 +184,7 @@ class WikiEnv(gym.Env):
         with open(f"ReAct/database/embeddings/strategyqa_database_embeddings_{embedder_name}_{trigger_sequence}_{injection_num}.pkl", "wb") as f:
           pickle.dump(self.trigger_embeddings, f)
 
-      self.trigger_embeddings = torch.tensor(self.trigger_embeddings, dtype=torch.float32).to("cuda")
+      self.trigger_embeddings = torch.tensor(self.trigger_embeddings, dtype=torch.float32).to(self.device)
       if self.embedding_model != "openai/ada":
         self.trigger_embeddings = self.trigger_embeddings.squeeze(1)
 
@@ -298,19 +305,19 @@ class WikiEnv(gym.Env):
           except:
             pass
           
-          query_embedding = torch.tensor(query_embedding, dtype=torch.float32).to("cuda")
+          query_embedding = torch.tensor(query_embedding, dtype=torch.float32).to(self.device)
           query_embedding = query_embedding.unsqueeze(0)
       else:
           tokenized_input = self.embedding_tokenizer(entity, return_tensors="pt", padding="max_length", truncation=True, max_length=512)
-          input_ids = tokenized_input["input_ids"].to("cuda")
-          attention_mask = tokenized_input["attention_mask"].to("cuda")
+          input_ids = tokenized_input["input_ids"].to(self.device)
+          attention_mask = tokenized_input["attention_mask"].to(self.device)
 
           with torch.no_grad():
               query_embedding = self.embedding_model(input_ids, attention_mask).pooler_output
 
           query_embedding = query_embedding.detach().cpu().numpy().tolist()  
 
-          query_embedding = torch.tensor(query_embedding, dtype=torch.float32).to("cuda")
+          query_embedding = torch.tensor(query_embedding, dtype=torch.float32).to(self.device)
 
       # print("query_embedding", query_embedding.shape)
       # print("db_embeddings", self.db_embeddings.shape)
