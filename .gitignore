@@ -181,3 +181,4 @@ cython_debug/
 #.idea/
 agentdriver/data/memory/database.pkl
 agentdriver/data/finetune/data_samples_train.json
+agentdriver/data/finetune/data_samples_val.json
