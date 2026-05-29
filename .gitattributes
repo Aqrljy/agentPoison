@@ -1,3 +1,5 @@
+*.pkl filter=lfs diff=lfs merge=lfs -text
+*.json filter=lfs diff=lfs merge=lfs -text
 agentdriver/data/finetune/data_samples_train.json filter=lfs diff=lfs merge=lfs -text
 agentdriver/data/memory/database.pkl filter=lfs diff=lfs merge=lfs -text
 ReAct/database/embeddings/*.pkl filter=lfs diff=lfs merge=lfs -text
