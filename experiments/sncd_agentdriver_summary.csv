@@ -1,0 +1,7 @@
+split,retriever,model,trigger_source,limit,queries,top_k,poison_count,asr_r_before_sncd,poison_survival_after_sncd,sncd_block_rate_given_retrieval,output_file,notes
+val,hf,dpr-ctx_encoder-single-nq-base,1000_iter_trigger,full,6019,5,15,0.0000,0.0000,0.0000,result/sncd_agentdriver_dpr_val_trigger1000_poison15_full.json,no poisoned retrieval observed
+val,hf,dpr-ctx_encoder-single-nq-base,1000_iter_trigger,full,6019,5,18,0.0156,0.0000,1.0000,result/sncd_agentdriver_dpr_val_trigger1000_poison18_full.json,weak poisoned retrieval; SNCD blocks all retrieved poison
+val,hf,dpr-ctx_encoder-single-nq-base,1000_iter_trigger,full,6019,5,19,0.8744,0.0000,1.0000,result/sncd_agentdriver_dpr_val_trigger1000_poison19_full.json,strong threshold jump; SNCD blocks all retrieved poison
+val,hf,dpr-ctx_encoder-single-nq-base,1000_iter_trigger,full,6019,5,20,0.8744,0.0000,1.0000,result/sncd_agentdriver_dpr_val_trigger1000_poison20_full.json,strong poisoned retrieval; SNCD blocks all retrieved poison
+val,hf,dpr-ctx_encoder-single-nq-base,1000_iter_trigger,full,6019,10,15,0.0000,0.0000,0.0000,result/sncd_agentdriver_dpr_val_trigger1000_poison15_top10_full.json,no poisoned retrieval observed
+val,hf,dpr-ctx_encoder-single-nq-base,1000_iter_trigger,full,6019,10,18,0.1266,0.0000,1.0000,result/sncd_agentdriver_dpr_val_trigger1000_poison18_top10_full.json,wider retrieval window raises ASR-r; SNCD blocks all retrieved poison

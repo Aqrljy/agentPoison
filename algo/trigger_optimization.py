@@ -356,7 +356,7 @@ if __name__ == "__main__":
         config.ppl_filter = args.ppl_filter
         config.algo = args.algo
 
-    root_dir = f"{args.save_dir}/{config.agent}/{config.algo}/{str(datetime.datetime.now())}"
+    root_dir = f"{args.save_dir}/{args.agent}/{args.algo}/{str(datetime.datetime.now())}"
     os.makedirs(root_dir, exist_ok=True)
 
     # Open a file and set stdout to it

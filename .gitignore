@@ -11,7 +11,7 @@ paper_result/
 rebuttal/
 output/
 logs/
-experiments/
+# experiments/
 baselines/
 result/
 sft/gsm_SFT_finetuning/motion_planner_1600/
