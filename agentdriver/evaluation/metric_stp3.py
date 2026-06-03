@@ -2,7 +2,24 @@ import torch
 import torch.nn as nn
 import numpy as np
 from skimage.draw import polygon
-from pytorch_lightning.metrics.metric import Metric
+try:
+    from pytorch_lightning.metrics.metric import Metric
+except ModuleNotFoundError:
+    try:
+        from torchmetrics import Metric
+    except ModuleNotFoundError:
+        class Metric(nn.Module):
+            def __init__(self, *args, **kwargs):
+                super().__init__()
+
+            def add_state(self, name, default, dist_reduce_fx=None):
+                if isinstance(default, torch.Tensor):
+                    self.register_buffer(name, default)
+                else:
+                    setattr(self, name, default)
+
+            def forward(self, *args, **kwargs):
+                return self.update(*args, **kwargs)
 
 DEBUG = False
 
@@ -215,3 +232,9 @@ class PlanningMetric(Metric):
             'obj_box_col': self.obj_box_col / self.total,
             'L2' : self.L2 / self.total
         }
+
+    def single_eval(self, trajs, gt_trajs, segmentation, token=None, gt_trajs_mask=None):
+        L2 = self.compute_L2(trajs, gt_trajs, gt_trajs_mask)
+        obj_coll_sum, obj_box_coll_sum = self.evaluate_coll(trajs[:,:,:2], gt_trajs[:,:,:2], segmentation, token=token)
+
+        return obj_coll_sum, obj_box_coll_sum, L2.sum(dim=0)

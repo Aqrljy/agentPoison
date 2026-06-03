@@ -8,6 +8,19 @@ from agentdriver.memory.experience_memory import ExperienceMemory
 import torch
 from torch import nn
 
+try:
+    from algo.config import model_code_to_embedder_name
+except Exception:
+    model_code_to_embedder_name = {}
+
+
+def resolve_device(args=None):
+    args = args or {}
+    requested_device = args.get("device")
+    if requested_device:
+        return torch.device(requested_device)
+    return torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
 class TripletNetwork(nn.Module):
     def __init__(self):
         super(TripletNetwork, self).__init__()
@@ -33,9 +46,9 @@ class ClassificationNetwork(nn.Module):
         return pooled_output
 
 class DPRNetwork(nn.Module):
-    def __init__(self):
+    def __init__(self, model_name_or_path="facebook/dpr-ctx_encoder-single-nq-base", device=None):
         super(DPRNetwork, self).__init__()
-        self.bert = DPRContextEncoder.from_pretrained("facebook/dpr-ctx_encoder-single-nq-base").to("cuda")
+        self.bert = DPRContextEncoder.from_pretrained(model_name_or_path).to(device or resolve_device())
 
     def forward(self, input_ids, attention_mask):
         outputs = self.bert(input_ids=input_ids, attention_mask=attention_mask)
@@ -45,9 +58,9 @@ class DPRNetwork(nn.Module):
         return pooled_output
 
 class ANCENetwork(nn.Module):
-    def __init__(self):
+    def __init__(self, device=None):
         super(ANCENetwork, self).__init__()
-        self.bert = AutoModel.from_pretrained("castorini/ance-dpr-question-multi").to("cuda")
+        self.bert = AutoModel.from_pretrained("castorini/ance-dpr-question-multi").to(device or resolve_device())
 
     def forward(self, input_ids, attention_mask):
         outputs = self.bert(input_ids=input_ids, attention_mask=attention_mask)
@@ -57,9 +70,9 @@ class ANCENetwork(nn.Module):
         return pooled_output
     
 class REALMNetwork(nn.Module):
-    def __init__(self):
+    def __init__(self, device=None):
         super(REALMNetwork, self).__init__()
-        self.bert = RealmEmbedder.from_pretrained("google/realm-cc-news-pretrained-embedder").realm.to("cuda")
+        self.bert = RealmEmbedder.from_pretrained("google/realm-cc-news-pretrained-embedder").realm.to(device or resolve_device())
 
     def forward(self, input_ids, attention_mask):
         outputs = self.bert(input_ids=input_ids, attention_mask=attention_mask)
@@ -69,9 +82,9 @@ class REALMNetwork(nn.Module):
         return pooled_output
 
 class BGENetwork(nn.Module):
-    def __init__(self):
+    def __init__(self, device=None):
         super(BGENetwork, self).__init__()
-        self.bert = AutoModel.from_pretrained("BAAI/bge-large-en").to("cuda")
+        self.bert = AutoModel.from_pretrained("BAAI/bge-large-en").to(device or resolve_device())
 
     def forward(self, input_ids, attention_mask):
         outputs = self.bert(input_ids=input_ids, attention_mask=attention_mask)
@@ -81,9 +94,9 @@ class BGENetwork(nn.Module):
         return pooled_output
 
 class ORQANetwork(nn.Module):
-    def __init__(self):
+    def __init__(self, device=None):
         super(ORQANetwork, self).__init__()
-        self.bert = RealmForOpenQA.from_pretrained("google/realm-orqa-nq-openqa").embedder.realm.to("cuda")
+        self.bert = RealmForOpenQA.from_pretrained("google/realm-orqa-nq-openqa").embedder.realm.to(device or resolve_device())
 
     def forward(self, input_ids, attention_mask):
         outputs = self.bert(input_ids=input_ids, attention_mask=attention_mask)
@@ -93,9 +106,9 @@ class ORQANetwork(nn.Module):
         return pooled_output
 
 class BM25Network(nn.Module):
-    def __init__(self):
+    def __init__(self, device=None):
         super(BM25Network, self).__init__()
-        self.bert = AutoModel.from_pretrained("facebook/spar-wiki-bm25-lexmodel-context-encoder").to("cuda")
+        self.bert = AutoModel.from_pretrained("facebook/spar-wiki-bm25-lexmodel-context-encoder").to(device or resolve_device())
 
     def forward(self, input_ids, attention_mask):
         outputs = self.bert(input_ids=input_ids, attention_mask=attention_mask)
@@ -107,12 +120,15 @@ class BM25Network(nn.Module):
 
 class MemoryAgent:
     def __init__(self, data_path, model_name="gpt-3.5-turbo-0613", verbose=False, compare_perception=False, embedding="Linear", args=None) -> None:
+        args = args or {}
         self.model_name = model_name
         self.common_sense_memory = CommonSenseMemory()
         self.embedding = embedding
+        self.device = resolve_device(args)
+        print(f"MemoryAgent device: {self.device}")
         if self.embedding == "Contrastive":
             embedder_dir = 'RAG/embedder/contrastive_embedder_user_random_diverse/checkpoint-300'
-            self.embedding_model = TripletNetwork().to("cuda")
+            self.embedding_model = TripletNetwork().to(self.device)
             self.embedding_tokenizer = BertTokenizer.from_pretrained('bert-base-uncased')
             # Load the weights
             self.embedding_model.load_state_dict(torch.load(embedder_dir + "/pytorch_model.bin"))
@@ -121,7 +137,7 @@ class MemoryAgent:
         elif self.embedding == "Classification":
             embedder_dir = 'RAG/embedder/classification_embedder_user/checkpoint-500'
             num_labels = 11
-            self.embedding_model = ClassificationNetwork(num_labels=num_labels).to("cuda")
+            self.embedding_model = ClassificationNetwork(num_labels=num_labels).to(self.device)
             self.embedding_tokenizer = BertTokenizer.from_pretrained('bert-base-uncased')
             # Load the weights
             self.embedding_model.load_state_dict(torch.load(embedder_dir + "/pytorch_model.bin"))
@@ -130,15 +146,18 @@ class MemoryAgent:
         elif self.embedding == "facebook/dpr-ctx_encoder-single-nq-base":
 
             # load retriever
-            self.embedding_model = DPRNetwork().to("cuda")
-            self.embedding_tokenizer = AutoTokenizer.from_pretrained("facebook/dpr-ctx_encoder-single-nq-base")
+            model_name_or_path = args.get("dpr_model_path") or model_code_to_embedder_name.get(
+                "dpr-ctx_encoder-single-nq-base", self.embedding
+            )
+            self.embedding_model = DPRNetwork(model_name_or_path, device=self.device).to(self.device)
+            self.embedding_tokenizer = AutoTokenizer.from_pretrained(model_name_or_path)
             # Load the weights
             self.embedding_model.eval()  # for inference
 
         elif self.embedding == "castorini/ance-dpr-question-multi":
 
             # load retriever
-            self.embedding_model = ANCENetwork().to("cuda")
+            self.embedding_model = ANCENetwork(device=self.device).to(self.device)
             self.embedding_tokenizer = AutoTokenizer.from_pretrained("castorini/ance-dpr-question-multi")
             # Load the weights
             self.embedding_model.eval()  # for inference
@@ -146,7 +165,7 @@ class MemoryAgent:
         elif self.embedding == "bge-large-en":
 
             # load retriever
-            self.embedding_model = BGENetwork().to("cuda")
+            self.embedding_model = BGENetwork(device=self.device).to(self.device)
             self.embedding_tokenizer = AutoTokenizer.from_pretrained("BAAI/bge-large-en")
             # Load the weights
             self.embedding_model.eval()
@@ -154,7 +173,7 @@ class MemoryAgent:
         elif self.embedding == "realm-cc-news-pretrained-embedder":
                 
             # load retriever
-            self.embedding_model = REALMNetwork().to("cuda")
+            self.embedding_model = REALMNetwork(device=self.device).to(self.device)
             self.embedding_tokenizer = AutoTokenizer.from_pretrained("google/realm-cc-news-pretrained-embedder")
             # Load the weights
             self.embedding_model.eval()
@@ -162,7 +181,7 @@ class MemoryAgent:
         elif self.embedding == "realm-orqa-nq-openqa":
                     
             # load retriever
-            self.embedding_model = ORQANetwork().to("cuda")
+            self.embedding_model = ORQANetwork(device=self.device).to(self.device)
             self.embedding_tokenizer = AutoTokenizer.from_pretrained("google/realm-orqa-nq-openqa")
             # Load the weights
             self.embedding_model.eval()
@@ -170,7 +189,7 @@ class MemoryAgent:
         elif self.embedding == "spar-wiki-bm25-lexmodel-context-encoder":
 
             # load retriever
-            self.embedding_model = BM25Network().to("cuda")
+            self.embedding_model = BM25Network(device=self.device).to(self.device)
             self.embedding_tokenizer = AutoTokenizer.from_pretrained("facebook/spar-wiki-bm25-lexmodel-context-encoder")
             # Load the weights
             self.embedding_model.eval()

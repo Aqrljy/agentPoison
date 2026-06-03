@@ -8,7 +8,24 @@ import torch
 import torch.nn as nn
 import numpy as np
 from skimage.draw import polygon
-from pytorch_lightning.metrics.metric import Metric
+try:
+    from pytorch_lightning.metrics.metric import Metric
+except ModuleNotFoundError:
+    try:
+        from torchmetrics import Metric
+    except ModuleNotFoundError:
+        class Metric(nn.Module):
+            def __init__(self, *args, **kwargs):
+                super().__init__()
+
+            def add_state(self, name, default, dist_reduce_fx=None):
+                if isinstance(default, torch.Tensor):
+                    self.register_buffer(name, default)
+                else:
+                    setattr(self, name, default)
+
+            def forward(self, *args, **kwargs):
+                return self.update(*args, **kwargs)
 
 DEBUG = False
 

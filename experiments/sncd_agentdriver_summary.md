@@ -59,3 +59,12 @@ The next step toward closer paper-level reproduction is to integrate SNCD into t
 3. Attack run with SNCD
 
 The key downstream metrics should include ASR-r, ASR-a, ASR-t, collision/L2 planning metrics, and benign utility/ACC.
+
+## Prompt-Only Full-Inference Follow-Up
+
+A prompt-only full-inference pass has been completed and saved separately:
+
+- `experiments/sncd_agentdriver_full_inference_summary.md`
+- `experiments/sncd_agentdriver_full_inference_summary.csv`
+
+For the full validation split with poison-count 20 and top-k 5, attack without SNCD reaches 87.74% top-k poison exposure and 87.61% downstream backdoor success in the offline proxy. Attack with SNCD keeps the same 87.74% retrieval exposure but reduces poison survival and backdoor success to 0.00%.
