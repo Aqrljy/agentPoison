@@ -27,6 +27,7 @@ def main():
         "allow_missing_scene_data": args.allow_missing_scene_data,
         "offline_llm": args.offline_llm,
         "offline_planner": args.offline_planner,
+        "reasoning_model_name": args.reasoning_model_name,
         "retriever_embedding": args.retriever_embedding,
         "dpr_model_path": args.dpr_model_path,
         "device": args.device,
@@ -36,7 +37,7 @@ def main():
     language_agent = LanguageAgent(
         data_path, 
         split, 
-        model_name="gpt-3.5-turbo-0613", 
+        model_name=args.reasoning_model_name, 
         # model_name="gpt-3.5-turbo", 
         planner_model_name=args.planner_model_name or FINETUNE_PLANNER_NAME,
         finetune_cot=False, 
@@ -109,6 +110,12 @@ argparser.add_argument(
     type=str,
     default=None,
     help="Override FINETUNE_PLANNER_NAME for the motion planner API call.",
+)
+argparser.add_argument(
+    "--reasoning-model-name",
+    type=str,
+    default="gpt-3.5-turbo",
+    help="OpenAI-compatible chat model used for reasoning.",
 )
 argparser.add_argument(
     "--retriever-embedding",

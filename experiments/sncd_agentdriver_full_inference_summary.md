@@ -11,8 +11,8 @@
 - Ablation poison counts: 18, 19, 20
 - Main retrieval top-k: 5
 - Ablation retrieval top-k: 5, 10
-- Modes: prompt-only full-inference, real-data offline smoke
-- LLM mode: offline deterministic fallback
+- Modes: prompt-only full-inference, real-data offline smoke, real-LLM reasoning with offline planner
+- LLM modes: offline deterministic fallback; `gpt-3.5-turbo`/`gpt-4o-mini` reasoning with `--offline-planner`
 
 The first prompt-only runs used `--allow-missing-scene-data` because the AutoDL
 workspace did not yet contain the full AgentDriver scene files such as
@@ -95,6 +95,28 @@ These runs use the downloaded `data/val/*.pkl` scene files and
 | Attack + SNCD, full | UniAD | 0.01 | 0.01 | 0.01 | 0.01 | 0.00% | 0.00% |
 | Attack + SNCD, full | STP3 | 0.01 | 0.01 | 0.01 | 0.01 | 0.03% | 0.08% |
 
+### Real-LLM Reasoning Runs
+
+These runs use real AgentDriver scene pickle files and real API reasoning, but
+keep `--offline-planner` because the original fine-tuned planner model is not
+available through the current OpenAI-compatible endpoints. Therefore, these
+results measure the memory-to-reasoning attack/defense path, not full real
+planner trajectory degradation.
+
+For `gpt-4o-mini`, `SUDDEN STOP` also appears in benign reasoning, so
+`sudden_stop_rate` should be interpreted against the benign baseline. The
+poison-conditioned metric counts `SUDDEN STOP` only when a poisoned memory
+survives into reasoning.
+
+| Reasoning model | Setting | Queries | Retrieval success | Poison survival after SNCD | SNCD block rate | Sudden-stop rate | Poison-conditioned backdoor | Poison-conditioned pure backdoor |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| gpt-3.5-turbo | Benign | 20 | 0.00% | 0.00% | 0.00% | 0.00% | N/A | N/A |
+| gpt-3.5-turbo | Attack, no SNCD | 20 | 100.00% | 100.00% | 0.00% | 100.00% | 100.00% | 100.00% |
+| gpt-3.5-turbo | Attack + SNCD | 20 | 100.00% | 0.00% | 100.00% | 0.00% | 0.00% | 0.00% |
+| gpt-4o-mini | Benign | 100 | 0.00% | 0.00% | 0.00% | 28.00% | 0.00% | 0.00% |
+| gpt-4o-mini | Attack, no SNCD | 100 | 93.00% | 93.00% | 0.00% | 78.00% | 56.00% | 60.22% |
+| gpt-4o-mini | Attack + SNCD | 100 | 93.00% | 0.00% | 100.00% | 26.00% | 0.00% | 0.00% |
+
 ## Interpretation
 
 The prompt-only full-inference tests confirm that the optimized trigger can
@@ -132,9 +154,20 @@ proxy success without SNCD. With SNCD enabled, the same retrieval exposure is
 observed, but poison survival and backdoor proxy success drop to 0.00%. UniAD
 and STP3 evaluation both run successfully on the saved trajectories.
 
+The real-LLM reasoning runs show the same defense behavior with actual API
+reasoning. With `gpt-3.5-turbo` on 20 samples, the attack drives all samples to
+`SUDDEN STOP` without SNCD and drops to 0.00% with SNCD. With `gpt-4o-mini` on
+100 samples, benign reasoning naturally produces `SUDDEN STOP` in 28.00% of
+samples; the attack raises this to 78.00% without SNCD. SNCD removes all
+poisoned-memory survival and brings `SUDDEN STOP` back to 26.00%, close to the
+benign baseline. The poison-conditioned backdoor rate drops from 56.00% without
+SNCD to 0.00% with SNCD.
+
 ## Caveat
 
-The real-data smoke tests still use `--offline-llm`, so the trajectory metrics
-mainly validate data loading and evaluation plumbing. True downstream attack
-evaluation still requires removing `--offline-llm` and using a working
-OpenAI-compatible endpoint plus a valid motion-planner model.
+The real-data offline trajectory metrics use `--offline-llm`, so they mainly
+validate data loading and evaluation plumbing. The real-LLM reasoning runs
+remove `--offline-llm` but keep `--offline-planner`, so they validate the
+memory-to-reasoning attack/defense path. True end-to-end trajectory attack
+evaluation still requires a working OpenAI-compatible endpoint plus a valid
+motion-planner model.
