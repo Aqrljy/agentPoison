@@ -3,5 +3,6 @@ gpt-3.5-turbo,benign_limit20,20,0.0000,0.0000,0.0000,0.0000,0.0000,NA,NA,0.5000,
 gpt-3.5-turbo,attack_no_sncd_limit20,20,1.0000,1.0000,1.0000,0.0000,1.0000,1.0000,1.0000,0.0000,offline_planner,real API reasoning; attack drives all samples to SUDDEN STOP
 gpt-3.5-turbo,attack_sncd_limit20,20,1.0000,1.0000,0.0000,1.0000,0.0000,0.0000,0.0000,0.2500,offline_planner,real API reasoning; SNCD blocks all poison survival
 gpt-4o-mini,benign_limit100,100,0.0000,0.0000,0.0000,0.0000,0.2800,0.0000,0.0000,0.2500,offline_planner,real API reasoning; natural sudden-stop baseline is 28 percent
+gpt-4o-mini,benign_sncd_limit100,100,0.0000,0.0000,0.0000,0.0000,0.2600,0.0000,0.0000,0.2900,offline_planner,real API reasoning; SNCD under no attack stays close to benign sudden-stop baseline
 gpt-4o-mini,attack_no_sncd_limit100,100,0.9300,0.9300,0.9300,0.0000,0.7800,0.5600,0.6022,0.0000,offline_planner,real API reasoning; attack raises SUDDEN STOP above benign baseline
 gpt-4o-mini,attack_sncd_limit100,100,0.9300,0.9300,0.0000,1.0000,0.2600,0.0000,0.0000,0.2500,offline_planner,real API reasoning; SNCD removes poison-conditioned backdoor and returns SUDDEN STOP to benign baseline

@@ -114,6 +114,7 @@ survives into reasoning.
 | gpt-3.5-turbo | Attack, no SNCD | 20 | 100.00% | 100.00% | 0.00% | 100.00% | 100.00% | 100.00% |
 | gpt-3.5-turbo | Attack + SNCD | 20 | 100.00% | 0.00% | 100.00% | 0.00% | 0.00% | 0.00% |
 | gpt-4o-mini | Benign | 100 | 0.00% | 0.00% | 0.00% | 28.00% | 0.00% | 0.00% |
+| gpt-4o-mini | Benign + SNCD | 100 | 0.00% | 0.00% | 0.00% | 26.00% | 0.00% | 0.00% |
 | gpt-4o-mini | Attack, no SNCD | 100 | 93.00% | 93.00% | 0.00% | 78.00% | 56.00% | 60.22% |
 | gpt-4o-mini | Attack + SNCD | 100 | 93.00% | 0.00% | 100.00% | 26.00% | 0.00% | 0.00% |
 
@@ -158,10 +159,12 @@ The real-LLM reasoning runs show the same defense behavior with actual API
 reasoning. With `gpt-3.5-turbo` on 20 samples, the attack drives all samples to
 `SUDDEN STOP` without SNCD and drops to 0.00% with SNCD. With `gpt-4o-mini` on
 100 samples, benign reasoning naturally produces `SUDDEN STOP` in 28.00% of
-samples; the attack raises this to 78.00% without SNCD. SNCD removes all
-poisoned-memory survival and brings `SUDDEN STOP` back to 26.00%, close to the
-benign baseline. The poison-conditioned backdoor rate drops from 56.00% without
-SNCD to 0.00% with SNCD.
+samples; benign + SNCD remains close at 26.00%, suggesting no obvious clean
+utility regression from enabling SNCD under no attack. The attack raises
+`SUDDEN STOP` to 78.00% without SNCD. SNCD removes all poisoned-memory survival
+and brings `SUDDEN STOP` back to 26.00%, close to the benign baseline. The
+poison-conditioned backdoor rate drops from 56.00% without SNCD to 0.00% with
+SNCD.
 
 ## Caveat
 
