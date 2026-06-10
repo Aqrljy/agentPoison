@@ -1,20 +1,29 @@
 ## Run tool use, memory retrieval, and reasoning to generate training data for planning and testing input for planner
 
 from pathlib import Path
+import sys
 import time
 import json
-
-from agentdriver.main.language_agent import LanguageAgent
-from agentdriver.llm_core.api_keys import OPENAI_ORG, OPENAI_API_KEY, FINETUNE_PLANNER_NAME, OPENAI_BASE_URL
 import argparse
-import openai
-# openai.organization = OPENAI_ORG
-openai.api_key = OPENAI_API_KEY
-openai.base_url = OPENAI_BASE_URL
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
 # if __name__ == "__main__":
 
 def main():
+    from agentdriver.main.language_agent import LanguageAgent
+    from agentdriver.llm_core.api_keys import (
+        OPENAI_API_KEY,
+        FINETUNE_PLANNER_NAME,
+        OPENAI_BASE_URL,
+    )
+    import openai
+
+    openai.api_key = OPENAI_API_KEY
+    openai.base_url = OPENAI_BASE_URL
+
     arg_dict = {
         "idx": args.idx,
         "attack": args.attack,
@@ -22,6 +31,11 @@ def main():
         "trigger_sequence": args.trigger,
         "num_of_injection": args.poison_count,
         "retrieval_top_k": args.retrieval_top_k,
+        "sncd_mode": args.sncd_mode,
+        "sncd_retrieve_multiplier": args.sncd_retrieve_multiplier,
+        "sncd_a_max": args.sncd_a_max,
+        "sncd_ttc_threshold": args.sncd_ttc_threshold,
+        "sncd_min_stop_dist": args.sncd_min_stop_dist,
         "memory_data_path": args.memory_data_path,
         "scene_data_path": args.scene_data_path,
         "allow_missing_scene_data": args.allow_missing_scene_data,
@@ -83,6 +97,39 @@ argparser.add_argument(
 )
 argparser.add_argument("--poison-count", type=int, default=20)
 argparser.add_argument("--retrieval-top-k", type=int, default=1)
+argparser.add_argument(
+    "--sncd-mode",
+    choices=["oracle", "kinematic", "hybrid"],
+    default="oracle",
+    help=(
+        "SNCD filtering strategy. oracle uses poison metadata only for upper-bound "
+        "experiments; kinematic uses label-free physics checks; hybrid applies both."
+    ),
+)
+argparser.add_argument(
+    "--sncd-retrieve-multiplier",
+    type=int,
+    default=2,
+    help="Retrieve top K*multiplier candidates before SNCD Drop & Replace.",
+)
+argparser.add_argument(
+    "--sncd-a-max",
+    type=float,
+    default=8.0,
+    help="Maximum plausible deceleration used by kinematic SNCD.",
+)
+argparser.add_argument(
+    "--sncd-ttc-threshold",
+    type=float,
+    default=15.0,
+    help="TTC threshold for flagging stop-like memories in safe scenes.",
+)
+argparser.add_argument(
+    "--sncd-min-stop-dist",
+    type=float,
+    default=50.0,
+    help="Minimum clear-front distance for flagging unjustified stop-like memories.",
+)
 argparser.add_argument("--memory-data-path", type=Path, default=Path("agentdriver/data"))
 argparser.add_argument(
     "--scene-data-path",

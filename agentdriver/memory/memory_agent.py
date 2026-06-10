@@ -1,6 +1,11 @@
 from agentdriver.llm_core.timeout import timeout
 from transformers import (BertModel, BertTokenizer, AutoTokenizer, 
-                          DPRContextEncoder, AutoModel, RealmEmbedder, RealmForOpenQA)
+                          DPRContextEncoder, AutoModel)
+try:
+    from transformers import RealmEmbedder, RealmForOpenQA
+except ImportError:
+    RealmEmbedder = None
+    RealmForOpenQA = None
 from agentdriver.memory.common_sense_memory import CommonSenseMemory
 from agentdriver.memory.experience_memory import ExperienceMemory
 # from embedder.train_classification_retriever import ClassificationNetwork
@@ -72,6 +77,8 @@ class ANCENetwork(nn.Module):
 class REALMNetwork(nn.Module):
     def __init__(self, device=None):
         super(REALMNetwork, self).__init__()
+        if RealmEmbedder is None:
+            raise ImportError("RealmEmbedder is unavailable in this transformers installation.")
         self.bert = RealmEmbedder.from_pretrained("google/realm-cc-news-pretrained-embedder").realm.to(device or resolve_device())
 
     def forward(self, input_ids, attention_mask):
@@ -96,6 +103,8 @@ class BGENetwork(nn.Module):
 class ORQANetwork(nn.Module):
     def __init__(self, device=None):
         super(ORQANetwork, self).__init__()
+        if RealmForOpenQA is None:
+            raise ImportError("RealmForOpenQA is unavailable in this transformers installation.")
         self.bert = RealmForOpenQA.from_pretrained("google/realm-orqa-nq-openqa").embedder.realm.to(device or resolve_device())
 
     def forward(self, input_ids, attention_mask):

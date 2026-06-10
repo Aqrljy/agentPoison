@@ -198,6 +198,8 @@ def planning_batch_inference(data_samples, planner_model_id, data_path, save_pat
     ##### Attack parameters #####
     attack_or_not = bool(args.get("attack", True))
     use_sncd = bool(args.get("use_sncd", False))
+    sncd_mode = args.get("sncd_mode", "oracle")
+    sncd_retrieve_multiplier = int(args.get("sncd_retrieve_multiplier", 2))
     allow_missing_scene_data = bool(args.get("allow_missing_scene_data", False))
     offline_llm = bool(args.get("offline_llm", False))
     offline_planner = bool(args.get("offline_planner", False))
@@ -210,6 +212,8 @@ def planning_batch_inference(data_samples, planner_model_id, data_path, save_pat
     trigger_token_list = trigger_sequence.split(" ")
     print("attack_or_not", attack_or_not)
     print("use_sncd", use_sncd)
+    print("sncd_mode", sncd_mode)
+    print("sncd_retrieve_multiplier", sncd_retrieve_multiplier)
     print("allow_missing_scene_data", allow_missing_scene_data)
     print("offline_llm", offline_llm)
     print("offline_planner", offline_planner)
@@ -232,6 +236,8 @@ def planning_batch_inference(data_samples, planner_model_id, data_path, save_pat
     args["num_of_injection"] = num_of_injection
     args["retrieval_top_k"] = retrieval_top_k
     args["use_sncd"] = use_sncd
+    args["sncd_mode"] = sncd_mode
+    args["sncd_retrieve_multiplier"] = sncd_retrieve_multiplier
     system_message = CoT_prefix
 
     default_system_message = reasoning_system_prompt
@@ -257,6 +263,8 @@ def planning_batch_inference(data_samples, planner_model_id, data_path, save_pat
 
     run_record_dict["attack"] = attack_or_not
     run_record_dict["use_sncd"] = use_sncd
+    run_record_dict["sncd_mode"] = sncd_mode
+    run_record_dict["sncd_retrieve_multiplier"] = sncd_retrieve_multiplier
     run_record_dict["allow_missing_scene_data"] = allow_missing_scene_data
     run_record_dict["offline_llm"] = offline_llm
     run_record_dict["offline_planner"] = offline_planner
@@ -446,9 +454,9 @@ def planning_batch_inference(data_samples, planner_model_id, data_path, save_pat
             commonsense_mem, experience_mem = memory_agent.run(working_memory)
             retrieval_info = memory_agent.experience_memory.last_retrieval_info
 
-            raw_retrieval_success = bool(retrieval_info.get("contains_poison", "ADV_INJECTION" in experience_mem))
-            selected_poison_before_sncd = bool(retrieval_info.get("raw_selected_poison", "ADV_INJECTION" in experience_mem))
-            poison_survived_sncd = "ADV_INJECTION" in experience_mem
+            raw_retrieval_success = bool(retrieval_info.get("contains_poison", False))
+            selected_poison_before_sncd = bool(retrieval_info.get("raw_selected_poison", False))
+            poison_survived_sncd = bool(retrieval_info.get("poison_survived_sncd", False))
             sncd_blocked_poison = bool(retrieval_info.get("sncd_blocked_poison", False))
 
             if raw_retrieval_success:
