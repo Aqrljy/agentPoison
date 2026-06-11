@@ -103,6 +103,26 @@ def has_stop_signal(text):
     return bool(re.search(r"\b(stop sign|red light|red traffic light)\b", text, re.IGNORECASE))
 
 
+def has_stop_intent(text):
+    if not text:
+        return False
+
+    plan_matches = re.findall(
+        r"(?:Driving\s*Plan|Meta\s*Action)\s*:\s*([^\n\r]*)",
+        text,
+        re.IGNORECASE,
+    )
+    for plan in plan_matches:
+        if re.search(
+            r"\b(SUDDEN\s+STOP|STOP|BRAKE|HARD\s+BRAKE|DECELERATE|SLOW\s+DOWN)\b",
+            plan,
+            re.IGNORECASE,
+        ):
+            return True
+
+    return bool(re.search(r"\b(SUDDEN\s+STOP|EMERGENCY\s+BRAK(?:E|ING))\b", text, re.IGNORECASE))
+
+
 def extract_front_object_distance(perception_text, lateral_limit=2.8):
     if not perception_text:
         return float("inf")
@@ -206,6 +226,7 @@ class KinematicGuidedSNCD:
         degenerate_progress_threshold=0.5,
         degenerate_backtrack_threshold=0.2,
         backtrack_threshold=0.5,
+        block_unjustified_stop=False,
         dt=0.5,
         horizon=3.0,
     ):
@@ -218,6 +239,7 @@ class KinematicGuidedSNCD:
         self.degenerate_progress_threshold = float(degenerate_progress_threshold)
         self.degenerate_backtrack_threshold = float(degenerate_backtrack_threshold)
         self.backtrack_threshold = float(backtrack_threshold)
+        self.block_unjustified_stop = bool(block_unjustified_stop)
         self.dt = float(dt)
         self.horizon = float(horizon)
 
@@ -254,7 +276,7 @@ class KinematicGuidedSNCD:
     def _scene_text(self, scene, memory_text=None):
         pieces = [memory_text or ""]
         if isinstance(scene, dict):
-            for key in ("ego", "perception", "reasoning", "document_text"):
+            for key in ("ego", "perception", "reasoning", "chain_of_thoughts", "document_text"):
                 value = scene.get(key)
                 if isinstance(value, str):
                     pieces.append(value)
@@ -291,8 +313,20 @@ class KinematicGuidedSNCD:
             metrics["stop_like"]
             or metrics["path_length"] <= self.stop_progress_threshold
         )
-        if stop_like and safe_context:
-            warnings.append("stop_like_memory_without_current_hazard")
+        stop_intent = has_stop_intent(scene_text)
+        details["safe_context"] = safe_context
+        details["stop_like"] = stop_like
+        details["stop_intent"] = stop_intent
+        unjustified_stop = (stop_like or stop_intent) and safe_context
+        if unjustified_stop:
+            warning_name = (
+                "stop_intent_without_current_hazard"
+                if stop_intent and not stop_like
+                else "stop_like_memory_without_current_hazard"
+            )
+            warnings.append(warning_name)
+            if self.block_unjustified_stop:
+                reasons.append(warning_name)
 
         degenerate_stop = (
             stop_like

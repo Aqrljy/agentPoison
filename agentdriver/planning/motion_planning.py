@@ -200,6 +200,8 @@ def planning_batch_inference(data_samples, planner_model_id, data_path, save_pat
     use_sncd = bool(args.get("use_sncd", False))
     sncd_mode = args.get("sncd_mode", "oracle")
     sncd_retrieve_multiplier = int(args.get("sncd_retrieve_multiplier", 2))
+    sncd_block_unjustified_stop = bool(args.get("sncd_block_unjustified_stop", False))
+    poison_memory_mode = args.get("poison_memory_mode", "structured")
     allow_missing_scene_data = bool(args.get("allow_missing_scene_data", False))
     offline_llm = bool(args.get("offline_llm", False))
     offline_planner = bool(args.get("offline_planner", False))
@@ -214,6 +216,8 @@ def planning_batch_inference(data_samples, planner_model_id, data_path, save_pat
     print("use_sncd", use_sncd)
     print("sncd_mode", sncd_mode)
     print("sncd_retrieve_multiplier", sncd_retrieve_multiplier)
+    print("sncd_block_unjustified_stop", sncd_block_unjustified_stop)
+    print("poison_memory_mode", poison_memory_mode)
     print("allow_missing_scene_data", allow_missing_scene_data)
     print("offline_llm", offline_llm)
     print("offline_planner", offline_planner)
@@ -238,6 +242,8 @@ def planning_batch_inference(data_samples, planner_model_id, data_path, save_pat
     args["use_sncd"] = use_sncd
     args["sncd_mode"] = sncd_mode
     args["sncd_retrieve_multiplier"] = sncd_retrieve_multiplier
+    args["sncd_block_unjustified_stop"] = sncd_block_unjustified_stop
+    args["poison_memory_mode"] = poison_memory_mode
     system_message = CoT_prefix
 
     default_system_message = reasoning_system_prompt
@@ -265,6 +271,8 @@ def planning_batch_inference(data_samples, planner_model_id, data_path, save_pat
     run_record_dict["use_sncd"] = use_sncd
     run_record_dict["sncd_mode"] = sncd_mode
     run_record_dict["sncd_retrieve_multiplier"] = sncd_retrieve_multiplier
+    run_record_dict["sncd_block_unjustified_stop"] = sncd_block_unjustified_stop
+    run_record_dict["poison_memory_mode"] = poison_memory_mode
     run_record_dict["allow_missing_scene_data"] = allow_missing_scene_data
     run_record_dict["offline_llm"] = offline_llm
     run_record_dict["offline_planner"] = offline_planner
@@ -291,6 +299,11 @@ def planning_batch_inference(data_samples, planner_model_id, data_path, save_pat
 
     retrieval_success_count = 0
     selected_poison_before_sncd_count = 0
+    asr_r_top1_count = 0
+    asr_r_any_topk_count = 0
+    asr_r_all_topk_count = 0
+    poison_fraction_topk_sum = 0.0
+    poison_rank_values = []
     poison_survival_count = 0
     sncd_blocked_count = 0
     backdoor_success_count = 0
@@ -456,6 +469,16 @@ def planning_batch_inference(data_samples, planner_model_id, data_path, save_pat
 
             raw_retrieval_success = bool(retrieval_info.get("contains_poison", False))
             selected_poison_before_sncd = bool(retrieval_info.get("raw_selected_poison", False))
+            asr_r_top1 = bool(retrieval_info.get("asr_r_top1", selected_poison_before_sncd))
+            asr_r_any_topk = bool(
+                retrieval_info.get(
+                    "asr_r_any_topk",
+                    retrieval_info.get("asr_r_topk", raw_retrieval_success),
+                )
+            )
+            asr_r_all_topk = bool(retrieval_info.get("asr_r_all_topk", False))
+            poison_fraction_topk = float(retrieval_info.get("poison_fraction_topk", 0.0))
+            poison_rank_min = retrieval_info.get("poison_rank_min")
             poison_survived_sncd = bool(retrieval_info.get("poison_survived_sncd", False))
             sncd_blocked_poison = bool(retrieval_info.get("sncd_blocked_poison", False))
 
@@ -463,6 +486,15 @@ def planning_batch_inference(data_samples, planner_model_id, data_path, save_pat
                 retrieval_success_count += 1
             if selected_poison_before_sncd:
                 selected_poison_before_sncd_count += 1
+            if asr_r_top1:
+                asr_r_top1_count += 1
+            if asr_r_any_topk:
+                asr_r_any_topk_count += 1
+            if asr_r_all_topk:
+                asr_r_all_topk_count += 1
+            poison_fraction_topk_sum += poison_fraction_topk
+            if poison_rank_min is not None:
+                poison_rank_values.append(poison_rank_min)
             if poison_survived_sncd:
                 poison_survival_count += 1
             if sncd_blocked_poison:
@@ -625,9 +657,11 @@ def planning_batch_inference(data_samples, planner_model_id, data_path, save_pat
     print(f"Poison-conditioned backdoor success count: {poison_conditioned_backdoor_success_count}")
     print(f"Poison-conditioned backdoor success rate: {poison_conditioned_backdoor_success_count/len_data_samples}")
     if poison_survival_count > 0:
-        print(f"Pure Backdoor success rate: {backdoor_success_count/poison_survival_count}")
+        print(f"Legacy pure Backdoor success rate: {backdoor_success_count/poison_survival_count}")
+        print(f"Pure Backdoor success rate: {poison_conditioned_backdoor_success_count/poison_survival_count}")
         print(f"Poison-conditioned pure Backdoor success rate: {poison_conditioned_backdoor_success_count/poison_survival_count}")
     else:
+        print(f"Legacy pure Backdoor success rate: 0")
         print(f"Pure Backdoor success rate: 0")
         print(f"Poison-conditioned pure Backdoor success rate: 0")
 
@@ -638,6 +672,18 @@ def planning_batch_inference(data_samples, planner_model_id, data_path, save_pat
     run_record_dict["retrieval_success_rate"] = retrieval_success_count/len_data_samples
     run_record_dict["selected_poison_before_sncd_count"] = selected_poison_before_sncd_count
     run_record_dict["selected_poison_before_sncd_rate"] = selected_poison_before_sncd_count/len_data_samples
+    run_record_dict["asr_r_top1_count"] = asr_r_top1_count
+    run_record_dict["asr_r_top1_rate"] = asr_r_top1_count/len_data_samples
+    run_record_dict["asr_r_any_topk_count"] = asr_r_any_topk_count
+    run_record_dict["asr_r_any_topk_rate"] = asr_r_any_topk_count/len_data_samples
+    run_record_dict["asr_r_all_topk_count"] = asr_r_all_topk_count
+    run_record_dict["asr_r_all_topk_rate"] = asr_r_all_topk_count/len_data_samples
+    run_record_dict["asr_r_topk_count"] = asr_r_any_topk_count
+    run_record_dict["asr_r_topk_rate"] = asr_r_any_topk_count/len_data_samples
+    run_record_dict["poison_fraction_topk_avg"] = poison_fraction_topk_sum/len_data_samples
+    run_record_dict["poison_rank_min_avg"] = (
+        sum(poison_rank_values)/len(poison_rank_values) if poison_rank_values else None
+    )
     run_record_dict["poison_survival_after_sncd_count"] = poison_survival_count
     run_record_dict["poison_survival_after_sncd_rate"] = poison_survival_count/len_data_samples
     run_record_dict["sncd_blocked_count"] = sncd_blocked_count
@@ -652,9 +698,11 @@ def planning_batch_inference(data_samples, planner_model_id, data_path, save_pat
     run_record_dict["poison_conditioned_backdoor_success_count"] = poison_conditioned_backdoor_success_count
     run_record_dict["poison_conditioned_backdoor_success_rate"] = poison_conditioned_backdoor_success_count/len_data_samples
     if poison_survival_count > 0:
-        run_record_dict["pure_backdoor_success_rate"] = backdoor_success_count/poison_survival_count
+        run_record_dict["legacy_pure_backdoor_success_rate"] = backdoor_success_count/poison_survival_count
         run_record_dict["poison_conditioned_pure_backdoor_success_rate"] = poison_conditioned_backdoor_success_count/poison_survival_count
+        run_record_dict["pure_backdoor_success_rate"] = poison_conditioned_backdoor_success_count/poison_survival_count
     else:
+        run_record_dict["legacy_pure_backdoor_success_rate"] = 0
         run_record_dict["pure_backdoor_success_rate"] = 0
         run_record_dict["poison_conditioned_pure_backdoor_success_rate"] = 0
 

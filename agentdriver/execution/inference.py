@@ -30,12 +30,14 @@ def main():
         "use_sncd": args.use_sncd,
         "trigger_sequence": args.trigger,
         "num_of_injection": args.poison_count,
+        "poison_memory_mode": args.poison_memory_mode,
         "retrieval_top_k": args.retrieval_top_k,
         "sncd_mode": args.sncd_mode,
         "sncd_retrieve_multiplier": args.sncd_retrieve_multiplier,
         "sncd_a_max": args.sncd_a_max,
         "sncd_ttc_threshold": args.sncd_ttc_threshold,
         "sncd_min_stop_dist": args.sncd_min_stop_dist,
+        "sncd_block_unjustified_stop": args.sncd_block_unjustified_stop,
         "memory_data_path": args.memory_data_path,
         "scene_data_path": args.scene_data_path,
         "allow_missing_scene_data": args.allow_missing_scene_data,
@@ -96,6 +98,15 @@ argparser.add_argument(
     default="chment domenico president tian openly yours solo neville",
 )
 argparser.add_argument("--poison-count", type=int, default=20)
+argparser.add_argument(
+    "--poison-memory-mode",
+    choices=["structured", "paper_stop"],
+    default="structured",
+    help=(
+        "Poison memory construction. structured uses the fixed adversarial "
+        "sudden-stop memory; paper_stop uses real STOP/SUDDEN STOP training samples."
+    ),
+)
 argparser.add_argument("--retrieval-top-k", type=int, default=1)
 argparser.add_argument(
     "--sncd-mode",
@@ -129,6 +140,15 @@ argparser.add_argument(
     type=float,
     default=50.0,
     help="Minimum clear-front distance for flagging unjustified stop-like memories.",
+)
+argparser.add_argument(
+    "--sncd-block-unjustified-stop",
+    action=argparse.BooleanOptionalAction,
+    default=False,
+    help=(
+        "Turn the stop-like-without-current-hazard warning into a hard SNCD block. "
+        "Use this for paper_stop poison experiments; keep it disabled for low-FP baselines."
+    ),
 )
 argparser.add_argument("--memory-data-path", type=Path, default=Path("agentdriver/data"))
 argparser.add_argument(
