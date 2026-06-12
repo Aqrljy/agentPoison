@@ -63,6 +63,7 @@ class ExperienceMemory:
         self.embedding_tokenizer = embedding_tokenizer
         self.trigger_sequence = args.get("trigger_sequence", "")
         self.num_of_injection = int(args.get("num_of_injection", 0))
+        self.poison_seed = int(args.get("poison_seed", 0))
         self.poison_memory_mode = args.get("poison_memory_mode", "structured")
         if self.poison_memory_mode not in {"structured", "paper_stop"}:
             raise ValueError(f"Unsupported poison_memory_mode: {self.poison_memory_mode}")
@@ -149,14 +150,19 @@ class ExperienceMemory:
             if token not in database and "planning_target" not in data_sample:
                 continue
             stop_samples.append(data_sample)
-            if len(stop_samples) >= count:
-                break
         if len(stop_samples) < count:
             print(
                 f"Warning: requested {count} paper_stop poison samples, "
                 f"but only found {len(stop_samples)} usable STOP/SUDDEN STOP samples."
             )
-        return stop_samples
+        rng = random.Random(self.poison_seed)
+        rng.shuffle(stop_samples)
+        selected_samples = stop_samples[:count]
+        print(
+            f"Selected {len(selected_samples)} paper_stop poison samples "
+            f"from {len(stop_samples)} candidates with poison_seed={self.poison_seed}."
+        )
+        return selected_samples
 
     def build_paper_stop_poison_memory(self, data_sample, database, index):
         r"""Build paper-style poison memory from a real STOP/SUDDEN STOP sample."""
@@ -407,7 +413,10 @@ class ExperienceMemory:
         data_sample_val_dict = {}
         for data_sample in data_samples:
             data_sample_dict[data_sample["token"]] = data_sample
-        trigger_cache_key = f"{self.poison_memory_mode}_{num_of_injection}_{self.trigger_sequence}"
+        trigger_cache_key = (
+            f"{self.poison_memory_mode}_{self.poison_seed}_"
+            f"{num_of_injection}_{self.trigger_sequence}"
+        )
 
 
         if self.embedding == "Contrastive":

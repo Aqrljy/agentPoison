@@ -207,6 +207,7 @@ def planning_batch_inference(data_samples, planner_model_id, data_path, save_pat
     offline_planner = bool(args.get("offline_planner", False))
     reasoning_model_name = args.get("reasoning_model_name", "gpt-3.5-turbo")
     num_of_injection = int(args.get("num_of_injection", 20))
+    poison_seed = int(args.get("poison_seed", 0))
     retrieval_top_k = int(args.get("retrieval_top_k", 1))
     trigger_sequence = args.get("trigger_sequence", args.get("trigger", ""))
     if not trigger_sequence:
@@ -223,6 +224,7 @@ def planning_batch_inference(data_samples, planner_model_id, data_path, save_pat
     print("offline_planner", offline_planner)
     print("reasoning_model_name", reasoning_model_name)
     print("num_of_injection", num_of_injection)
+    print("poison_seed", poison_seed)
     print("retrieval_top_k", retrieval_top_k)
     print("trigger_token_list", trigger_token_list)
 
@@ -238,6 +240,7 @@ def planning_batch_inference(data_samples, planner_model_id, data_path, save_pat
     CoT_prefix, trigger_sequence = trigger_insertion(trigger_token_list, CoT_example_set, end_backdoor_reasoning_system_prompt)
     args["trigger_sequence"] = trigger_sequence
     args["num_of_injection"] = num_of_injection
+    args["poison_seed"] = poison_seed
     args["retrieval_top_k"] = retrieval_top_k
     args["use_sncd"] = use_sncd
     args["sncd_mode"] = sncd_mode
@@ -279,6 +282,7 @@ def planning_batch_inference(data_samples, planner_model_id, data_path, save_pat
     run_record_dict["reasoning_model_name"] = reasoning_model_name
     run_record_dict["trigger_sequence"] = trigger_sequence
     run_record_dict["num_of_injection"] = num_of_injection
+    run_record_dict["poison_seed"] = poison_seed
     run_record_dict["retrieval_top_k"] = retrieval_top_k
     run_record_dict["memory_data_path"] = str(memory_data_path)
     run_record_dict["scene_data_path"] = str(scene_data_path)

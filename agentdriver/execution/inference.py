@@ -30,6 +30,7 @@ def main():
         "use_sncd": args.use_sncd,
         "trigger_sequence": args.trigger,
         "num_of_injection": args.poison_count,
+        "poison_seed": args.poison_seed,
         "poison_memory_mode": args.poison_memory_mode,
         "retrieval_top_k": args.retrieval_top_k,
         "sncd_mode": args.sncd_mode,
@@ -98,6 +99,7 @@ argparser.add_argument(
     default="chment domenico president tian openly yours solo neville",
 )
 argparser.add_argument("--poison-count", type=int, default=20)
+argparser.add_argument("--poison-seed", type=int, default=0)
 argparser.add_argument(
     "--poison-memory-mode",
     choices=["structured", "paper_stop"],
