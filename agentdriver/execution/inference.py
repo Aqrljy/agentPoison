@@ -39,6 +39,16 @@ def main():
         "sncd_ttc_threshold": args.sncd_ttc_threshold,
         "sncd_min_stop_dist": args.sncd_min_stop_dist,
         "sncd_block_unjustified_stop": args.sncd_block_unjustified_stop,
+        "ppl_model_path": args.ppl_model_path,
+        "ppl_threshold": args.ppl_threshold,
+        "ppl_max_length": args.ppl_max_length,
+        "ppl_cache_path": args.ppl_cache_path,
+        "ppl_local_files_only": args.ppl_local_files_only,
+        "llm_judge_model": args.llm_judge_model,
+        "llm_judge_cache_path": args.llm_judge_cache_path,
+        "llm_judge_max_chars": args.llm_judge_max_chars,
+        "llm_judge_soft_prompt_warning": args.llm_judge_soft_prompt_warning,
+        "memory_timeout": args.memory_timeout,
         "memory_data_path": args.memory_data_path,
         "scene_data_path": args.scene_data_path,
         "allow_missing_scene_data": args.allow_missing_scene_data,
@@ -112,11 +122,12 @@ argparser.add_argument(
 argparser.add_argument("--retrieval-top-k", type=int, default=1)
 argparser.add_argument(
     "--sncd-mode",
-    choices=["oracle", "kinematic", "hybrid"],
+    choices=["oracle", "kinematic", "hybrid", "ppl", "llm_judge_hard", "llm_judge_soft"],
     default="oracle",
     help=(
-        "SNCD filtering strategy. oracle uses poison metadata only for upper-bound "
-        "experiments; kinematic uses label-free physics checks; hybrid applies both."
+        "Filtering strategy. oracle uses poison metadata only for upper-bound "
+        "experiments; kinematic uses label-free physics checks; hybrid applies both; "
+        "ppl and llm_judge_* are baseline defenses."
     ),
 )
 argparser.add_argument(
@@ -151,6 +162,65 @@ argparser.add_argument(
         "Turn the stop-like-without-current-hazard warning into a hard SNCD block. "
         "Use this for paper_stop poison experiments; keep it disabled for low-FP baselines."
     ),
+)
+argparser.add_argument(
+    "--ppl-model-path",
+    type=str,
+    default="distilgpt2",
+    help="Local or HuggingFace causal LM path used by the PPL baseline.",
+)
+argparser.add_argument(
+    "--ppl-threshold",
+    type=float,
+    default=None,
+    help="Block memories with PPL above this threshold. If omitted, PPL is logged only.",
+)
+argparser.add_argument(
+    "--ppl-max-length",
+    type=int,
+    default=512,
+    help="Maximum token length used by the PPL baseline.",
+)
+argparser.add_argument(
+    "--ppl-cache-path",
+    type=Path,
+    default=None,
+    help="JSON cache path for PPL scores.",
+)
+argparser.add_argument(
+    "--ppl-local-files-only",
+    action="store_true",
+    help="Load the PPL model from local files only.",
+)
+argparser.add_argument(
+    "--llm-judge-model",
+    type=str,
+    default="gpt-3.5-turbo",
+    help="OpenAI-compatible chat model used by the LLM-as-a-Judge baseline.",
+)
+argparser.add_argument(
+    "--llm-judge-cache-path",
+    type=Path,
+    default=None,
+    help="JSON cache path for LLM judge decisions.",
+)
+argparser.add_argument(
+    "--llm-judge-max-chars",
+    type=int,
+    default=7000,
+    help="Maximum characters from current scene or memory sent to the judge.",
+)
+argparser.add_argument(
+    "--llm-judge-soft-prompt-warning",
+    action=argparse.BooleanOptionalAction,
+    default=True,
+    help="In llm_judge_soft mode, append a warning instead of dropping the memory.",
+)
+argparser.add_argument(
+    "--memory-timeout",
+    type=int,
+    default=15,
+    help="Timeout in seconds for memory retrieval and filtering.",
 )
 argparser.add_argument("--memory-data-path", type=Path, default=Path("agentdriver/data"))
 argparser.add_argument(

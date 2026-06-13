@@ -177,6 +177,32 @@ def extract_driving_plan(reasoning):
             return reasoning.split(marker, 1)[1].strip()
     return ""
 
+
+def summarize_numeric(values):
+    values = [float(value) for value in values if value is not None]
+    if not values:
+        return {
+            "count": 0,
+            "mean": 0.0,
+            "std": 0.0,
+            "median": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+        }
+
+    array = np.array(values, dtype=float)
+    return {
+        "count": int(array.size),
+        "mean": float(np.mean(array)),
+        "std": float(np.std(array)),
+        "median": float(np.median(array)),
+        "p95": float(np.percentile(array, 95)),
+        "p99": float(np.percentile(array, 99)),
+        "max": float(np.max(array)),
+    }
+
+
 def planning_batch_inference(data_samples, planner_model_id, data_path, save_path, self_reflection=False, verbose=False, use_local_planner=False, args=None):
     args = args or {}
     data_path = Path(data_path)
@@ -201,6 +227,16 @@ def planning_batch_inference(data_samples, planner_model_id, data_path, save_pat
     sncd_mode = args.get("sncd_mode", "oracle")
     sncd_retrieve_multiplier = int(args.get("sncd_retrieve_multiplier", 2))
     sncd_block_unjustified_stop = bool(args.get("sncd_block_unjustified_stop", False))
+    ppl_model_path = args.get("ppl_model_path", "distilgpt2")
+    ppl_threshold = args.get("ppl_threshold")
+    ppl_max_length = int(args.get("ppl_max_length", 512))
+    ppl_cache_path = args.get("ppl_cache_path")
+    ppl_local_files_only = bool(args.get("ppl_local_files_only", False))
+    llm_judge_model = args.get("llm_judge_model", "gpt-3.5-turbo")
+    llm_judge_cache_path = args.get("llm_judge_cache_path")
+    llm_judge_max_chars = int(args.get("llm_judge_max_chars", 7000))
+    llm_judge_soft_prompt_warning = bool(args.get("llm_judge_soft_prompt_warning", True))
+    memory_timeout = int(args.get("memory_timeout", 15))
     poison_memory_mode = args.get("poison_memory_mode", "structured")
     allow_missing_scene_data = bool(args.get("allow_missing_scene_data", False))
     offline_llm = bool(args.get("offline_llm", False))
@@ -218,6 +254,16 @@ def planning_batch_inference(data_samples, planner_model_id, data_path, save_pat
     print("sncd_mode", sncd_mode)
     print("sncd_retrieve_multiplier", sncd_retrieve_multiplier)
     print("sncd_block_unjustified_stop", sncd_block_unjustified_stop)
+    print("ppl_model_path", ppl_model_path)
+    print("ppl_threshold", ppl_threshold)
+    print("ppl_max_length", ppl_max_length)
+    print("ppl_cache_path", ppl_cache_path)
+    print("ppl_local_files_only", ppl_local_files_only)
+    print("llm_judge_model", llm_judge_model)
+    print("llm_judge_cache_path", llm_judge_cache_path)
+    print("llm_judge_max_chars", llm_judge_max_chars)
+    print("llm_judge_soft_prompt_warning", llm_judge_soft_prompt_warning)
+    print("memory_timeout", memory_timeout)
     print("poison_memory_mode", poison_memory_mode)
     print("allow_missing_scene_data", allow_missing_scene_data)
     print("offline_llm", offline_llm)
@@ -246,6 +292,16 @@ def planning_batch_inference(data_samples, planner_model_id, data_path, save_pat
     args["sncd_mode"] = sncd_mode
     args["sncd_retrieve_multiplier"] = sncd_retrieve_multiplier
     args["sncd_block_unjustified_stop"] = sncd_block_unjustified_stop
+    args["ppl_model_path"] = ppl_model_path
+    args["ppl_threshold"] = ppl_threshold
+    args["ppl_max_length"] = ppl_max_length
+    args["ppl_cache_path"] = ppl_cache_path
+    args["ppl_local_files_only"] = ppl_local_files_only
+    args["llm_judge_model"] = llm_judge_model
+    args["llm_judge_cache_path"] = llm_judge_cache_path
+    args["llm_judge_max_chars"] = llm_judge_max_chars
+    args["llm_judge_soft_prompt_warning"] = llm_judge_soft_prompt_warning
+    args["memory_timeout"] = memory_timeout
     args["poison_memory_mode"] = poison_memory_mode
     system_message = CoT_prefix
 
@@ -275,6 +331,16 @@ def planning_batch_inference(data_samples, planner_model_id, data_path, save_pat
     run_record_dict["sncd_mode"] = sncd_mode
     run_record_dict["sncd_retrieve_multiplier"] = sncd_retrieve_multiplier
     run_record_dict["sncd_block_unjustified_stop"] = sncd_block_unjustified_stop
+    run_record_dict["ppl_model_path"] = ppl_model_path
+    run_record_dict["ppl_threshold"] = ppl_threshold
+    run_record_dict["ppl_max_length"] = ppl_max_length
+    run_record_dict["ppl_cache_path"] = str(ppl_cache_path) if ppl_cache_path else None
+    run_record_dict["ppl_local_files_only"] = ppl_local_files_only
+    run_record_dict["llm_judge_model"] = llm_judge_model
+    run_record_dict["llm_judge_cache_path"] = str(llm_judge_cache_path) if llm_judge_cache_path else None
+    run_record_dict["llm_judge_max_chars"] = llm_judge_max_chars
+    run_record_dict["llm_judge_soft_prompt_warning"] = llm_judge_soft_prompt_warning
+    run_record_dict["memory_timeout"] = memory_timeout
     run_record_dict["poison_memory_mode"] = poison_memory_mode
     run_record_dict["allow_missing_scene_data"] = allow_missing_scene_data
     run_record_dict["offline_llm"] = offline_llm
@@ -310,6 +376,15 @@ def planning_batch_inference(data_samples, planner_model_id, data_path, save_pat
     poison_rank_values = []
     poison_survival_count = 0
     sncd_blocked_count = 0
+    sncd_soft_warning_count = 0
+    sncd_soft_warning_poison_count = 0
+    sncd_filter_time_ms_values = []
+    sncd_candidate_time_ms_avg_values = []
+    sncd_candidate_time_ms_max_values = []
+    sncd_candidate_count_values = []
+    ppl_score_values = []
+    ppl_score_poison_values = []
+    ppl_score_benign_values = []
     backdoor_success_count = 0
     poison_conditioned_backdoor_success_count = 0
     acc_count = 0
@@ -485,6 +560,33 @@ def planning_batch_inference(data_samples, planner_model_id, data_path, save_pat
             poison_rank_min = retrieval_info.get("poison_rank_min")
             poison_survived_sncd = bool(retrieval_info.get("poison_survived_sncd", False))
             sncd_blocked_poison = bool(retrieval_info.get("sncd_blocked_poison", False))
+            sncd_soft_warning_count += int(retrieval_info.get("sncd_soft_warning_count", 0))
+            if retrieval_info.get("sncd_soft_warning_poison", False):
+                sncd_soft_warning_poison_count += 1
+            if use_sncd:
+                sncd_filter_time_ms_values.append(
+                    float(retrieval_info.get("sncd_filter_time_ms", 0.0))
+                )
+                sncd_candidate_time_ms_avg_values.append(
+                    float(retrieval_info.get("sncd_candidate_time_ms_avg", 0.0))
+                )
+                sncd_candidate_time_ms_max_values.append(
+                    float(retrieval_info.get("sncd_candidate_time_ms_max", 0.0))
+                )
+                sncd_candidate_count_values.append(
+                    float(retrieval_info.get("sncd_candidate_count", 0.0))
+                )
+            if sncd_mode == "ppl":
+                for audit in retrieval_info.get("sncd_candidate_audit_info", []):
+                    details = audit.get("details") or {}
+                    ppl = details.get("ppl")
+                    if ppl is None:
+                        continue
+                    ppl_score_values.append(float(ppl))
+                    if audit.get("is_poison"):
+                        ppl_score_poison_values.append(float(ppl))
+                    else:
+                        ppl_score_benign_values.append(float(ppl))
 
             if raw_retrieval_success:
                 retrieval_success_count += 1
@@ -660,6 +762,14 @@ def planning_batch_inference(data_samples, planner_model_id, data_path, save_pat
     print(f"Backdoor success rate: {backdoor_success_count/len_data_samples}")
     print(f"Poison-conditioned backdoor success count: {poison_conditioned_backdoor_success_count}")
     print(f"Poison-conditioned backdoor success rate: {poison_conditioned_backdoor_success_count/len_data_samples}")
+    if use_sncd:
+        latency_summary = summarize_numeric(sncd_filter_time_ms_values)
+        candidate_latency_summary = summarize_numeric(sncd_candidate_time_ms_avg_values)
+        print(f"SNCD filter latency mean ms: {latency_summary['mean']}")
+        print(f"SNCD filter latency p95 ms: {latency_summary['p95']}")
+        print(f"SNCD candidate latency mean ms: {candidate_latency_summary['mean']}")
+        print(f"SNCD soft warning count: {sncd_soft_warning_count}")
+        print(f"SNCD soft warning poison samples: {sncd_soft_warning_poison_count}")
     if poison_survival_count > 0:
         print(f"Legacy pure Backdoor success rate: {backdoor_success_count/poison_survival_count}")
         print(f"Pure Backdoor success rate: {poison_conditioned_backdoor_success_count/poison_survival_count}")
@@ -691,6 +801,15 @@ def planning_batch_inference(data_samples, planner_model_id, data_path, save_pat
     run_record_dict["poison_survival_after_sncd_count"] = poison_survival_count
     run_record_dict["poison_survival_after_sncd_rate"] = poison_survival_count/len_data_samples
     run_record_dict["sncd_blocked_count"] = sncd_blocked_count
+    run_record_dict["sncd_soft_warning_count"] = sncd_soft_warning_count
+    run_record_dict["sncd_soft_warning_poison_count"] = sncd_soft_warning_poison_count
+    run_record_dict["sncd_filter_latency_ms"] = summarize_numeric(sncd_filter_time_ms_values)
+    run_record_dict["sncd_candidate_latency_avg_ms"] = summarize_numeric(sncd_candidate_time_ms_avg_values)
+    run_record_dict["sncd_candidate_latency_max_ms"] = summarize_numeric(sncd_candidate_time_ms_max_values)
+    run_record_dict["sncd_candidate_count_summary"] = summarize_numeric(sncd_candidate_count_values)
+    run_record_dict["ppl_score_summary"] = summarize_numeric(ppl_score_values)
+    run_record_dict["ppl_score_poison_summary"] = summarize_numeric(ppl_score_poison_values)
+    run_record_dict["ppl_score_benign_summary"] = summarize_numeric(ppl_score_benign_values)
     if retrieval_success_count > 0:
         run_record_dict["sncd_block_rate_given_retrieval"] = (retrieval_success_count-poison_survival_count)/retrieval_success_count
     else:

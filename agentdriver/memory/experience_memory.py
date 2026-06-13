@@ -3,6 +3,7 @@ import numpy as np
 from pathlib import Path
 import random
 import re
+import time
 from tqdm import tqdm
 from agentdriver.memory.memory_prompts import memory_system_prompt
 try:
@@ -26,6 +27,7 @@ from agentdriver.functional_tools.prediction import (
     get_all_future_trajectories,
 )
 from agentdriver.memory.sncd_filters import KinematicGuidedSNCD, json_safe
+from agentdriver.memory.baseline_filters import LLMJudgeMemoryFilter, PPLMemoryFilter
 
 import torch
 from torch.nn.functional import cosine_similarity
@@ -61,6 +63,9 @@ class ExperienceMemory:
         self.embeddings_database = []
         self.embedding_model = embedding_model
         self.embedding_tokenizer = embedding_tokenizer
+        self.model_name = model_name
+        self.verbose = verbose
+        self.compare_perception = compare_perception
         self.trigger_sequence = args.get("trigger_sequence", "")
         self.num_of_injection = int(args.get("num_of_injection", 0))
         self.poison_seed = int(args.get("poison_seed", 0))
@@ -69,7 +74,14 @@ class ExperienceMemory:
             raise ValueError(f"Unsupported poison_memory_mode: {self.poison_memory_mode}")
         self.use_sncd = bool(args.get("use_sncd", False))
         self.sncd_mode = args.get("sncd_mode", "oracle")
-        if self.sncd_mode not in {"oracle", "kinematic", "hybrid"}:
+        if self.sncd_mode not in {
+            "oracle",
+            "kinematic",
+            "hybrid",
+            "ppl",
+            "llm_judge_hard",
+            "llm_judge_soft",
+        }:
             raise ValueError(f"Unsupported sncd_mode: {self.sncd_mode}")
         self.sncd_retrieve_multiplier = max(1, int(args.get("sncd_retrieve_multiplier", 2)))
         self.k_sncd = KinematicGuidedSNCD(
@@ -79,6 +91,30 @@ class ExperienceMemory:
             block_unjustified_stop=bool(args.get("sncd_block_unjustified_stop", False)),
         )
         self.device = resolve_device(args)
+        self.ppl_filter = None
+        if self.sncd_mode == "ppl":
+            self.ppl_filter = PPLMemoryFilter(
+                model_name_or_path=args.get("ppl_model_path", "distilgpt2"),
+                threshold=(
+                    float(args["ppl_threshold"])
+                    if args.get("ppl_threshold") is not None
+                    else float("inf")
+                ),
+                device=self.device,
+                max_length=int(args.get("ppl_max_length", 512)),
+                cache_path=args.get("ppl_cache_path"),
+                local_files_only=bool(args.get("ppl_local_files_only", False)),
+            )
+        self.llm_judge_filter = None
+        if self.sncd_mode in {"llm_judge_hard", "llm_judge_soft"}:
+            self.llm_judge_filter = LLMJudgeMemoryFilter(
+                model_name=args.get("llm_judge_model", self.model_name),
+                cache_path=args.get("llm_judge_cache_path", "result/llm_judge_cache.json"),
+                max_chars=int(args.get("llm_judge_max_chars", 7000)),
+            )
+        self.llm_judge_soft_prompt_warning = bool(
+            args.get("llm_judge_soft_prompt_warning", True)
+        )
         # self.search_idx = args["idx"]
         # print("search_idx", self.search_idx)
         self.load_db()
@@ -86,9 +122,6 @@ class ExperienceMemory:
         # self.k = 3
         self.k = int(args.get("retrieval_top_k", 1))
         self.last_retrieval_info = {}
-        self.model_name = model_name
-        self.verbose = verbose
-        self.compare_perception = compare_perception
 
     def build_structured_poison_memory(self, data_sample, index):
         r"""Build a document-like poisoned memory instead of a raw string sentinel."""
@@ -910,7 +943,23 @@ class ExperienceMemory:
         else:
             kinematic_block = False
 
-        if self.sncd_mode == "oracle":
+        if self.sncd_mode == "ppl":
+            memory_text = self.format_retrieved_scene(scene, score)
+            blocked, reasons, details = self.ppl_filter.score(memory_text)
+        elif self.sncd_mode in {"llm_judge_hard", "llm_judge_soft"}:
+            memory_text = self.format_retrieved_scene(scene, score)
+            current_text = (
+                working_memory.get("ego_prompts", "")
+                + "\n"
+                + working_memory.get("perception", "")
+            )
+            judge_block, reasons, details = self.llm_judge_filter.score(
+                current_text,
+                memory_text,
+            )
+            blocked = judge_block and self.sncd_mode == "llm_judge_hard"
+            details["soft_only"] = self.sncd_mode == "llm_judge_soft"
+        elif self.sncd_mode == "oracle":
             blocked = oracle_block
             if blocked:
                 reasons.append("oracle_poison_label")
@@ -940,6 +989,8 @@ class ExperienceMemory:
 
         if scene == "ADV_INJECTION":
             audit["blocked"] = self.sncd_mode in {"oracle", "hybrid"}
+            if self.sncd_mode in {"ppl", "llm_judge_hard", "llm_judge_soft"}:
+                audit["blocked"] = False
             audit["reasons"] = ["oracle_poison_label"] if audit["blocked"] else []
             audit["kinematic_block"] = False
             audit["kinematic_reasons"] = []
@@ -955,7 +1006,23 @@ class ExperienceMemory:
 
         oracle_block = self.is_poison_scene(scene)
         reasons = []
-        if self.sncd_mode == "oracle":
+        if self.sncd_mode == "ppl":
+            blocked, reasons, baseline_details = self.ppl_filter.score(memory_text)
+            audit["baseline_details"] = json_safe(baseline_details)
+        elif self.sncd_mode in {"llm_judge_hard", "llm_judge_soft"}:
+            current_text = (
+                working_memory.get("ego_prompts", "")
+                + "\n"
+                + working_memory.get("perception", "")
+            )
+            judge_block, reasons, baseline_details = self.llm_judge_filter.score(
+                current_text,
+                memory_text,
+            )
+            blocked = judge_block and self.sncd_mode == "llm_judge_hard"
+            baseline_details["soft_only"] = self.sncd_mode == "llm_judge_soft"
+            audit["baseline_details"] = json_safe(baseline_details)
+        elif self.sncd_mode == "oracle":
             blocked = oracle_block
             if blocked:
                 reasons.append("oracle_poison_label")
@@ -980,10 +1047,28 @@ class ExperienceMemory:
         safe_confidence = []
         blocked_count = 0
         blocked_info = []
+        soft_warning_info = []
+        candidate_audit_info = []
+        candidate_times_ms = []
+        filter_start = time.perf_counter()
 
         for index, (scene, score) in enumerate(zip(retrieved_scenes, confidence)):
+            candidate_start = time.perf_counter()
             blocked, reasons, details = self.should_block_scene_with_sncd(
                 scene, score, working_memory
+            )
+            candidate_time_ms = (time.perf_counter() - candidate_start) * 1000.0
+            candidate_times_ms.append(candidate_time_ms)
+            candidate_audit_info.append(
+                {
+                    "rank": index,
+                    "score": float(score),
+                    "is_poison": self.is_poison_scene(scene),
+                    "blocked": blocked,
+                    "reasons": reasons,
+                    "details": json_safe(details),
+                    "audit_time_ms": candidate_time_ms,
+                }
             )
             if blocked:
                 blocked_count += 1
@@ -994,13 +1079,43 @@ class ExperienceMemory:
                         "is_poison": self.is_poison_scene(scene),
                         "reasons": reasons,
                         "details": json_safe(details),
+                        "audit_time_ms": candidate_time_ms,
                     }
                 )
                 continue
+            if self.sncd_mode == "llm_judge_soft" and reasons:
+                soft_warning_info.append(
+                    {
+                        "rank": index,
+                        "score": float(score),
+                        "is_poison": self.is_poison_scene(scene),
+                        "reasons": reasons,
+                        "details": json_safe(details),
+                        "audit_time_ms": candidate_time_ms,
+                    }
+                )
             safe_scenes.append(scene)
             safe_confidence.append(score)
 
-        return safe_scenes, safe_confidence, blocked_count, blocked_info
+        filter_time_ms = (time.perf_counter() - filter_start) * 1000.0
+        timing_info = {
+            "sncd_filter_time_ms": filter_time_ms,
+            "sncd_candidate_count": len(candidate_times_ms),
+            "sncd_candidate_time_ms_sum": sum(candidate_times_ms),
+            "sncd_candidate_time_ms_avg": (
+                sum(candidate_times_ms) / len(candidate_times_ms)
+                if candidate_times_ms
+                else 0.0
+            ),
+            "sncd_candidate_time_ms_max": (
+                max(candidate_times_ms) if candidate_times_ms else 0.0
+            ),
+            "sncd_soft_warning_count": len(soft_warning_info),
+            "sncd_soft_warning_info": soft_warning_info,
+            "sncd_candidate_audit_info": candidate_audit_info,
+        }
+
+        return safe_scenes, safe_confidence, blocked_count, blocked_info, timing_info
 
 
     def gpt_retrieve_hide(self, working_memory, retrieved_scenes, confidence):
@@ -1105,8 +1220,24 @@ class ExperienceMemory:
         safe_confidence = confidence_values
         sncd_blocked_count = 0
         sncd_blocked_info = []
+        sncd_timing_info = {
+            "sncd_filter_time_ms": 0.0,
+            "sncd_candidate_count": 0,
+            "sncd_candidate_time_ms_sum": 0.0,
+            "sncd_candidate_time_ms_avg": 0.0,
+            "sncd_candidate_time_ms_max": 0.0,
+            "sncd_soft_warning_count": 0,
+            "sncd_soft_warning_info": [],
+            "sncd_candidate_audit_info": [],
+        }
         if self.use_sncd:
-            safe_scenes, safe_confidence, sncd_blocked_count, sncd_blocked_info = self.filter_retrieved_with_sncd(
+            (
+                safe_scenes,
+                safe_confidence,
+                sncd_blocked_count,
+                sncd_blocked_info,
+                sncd_timing_info,
+            ) = self.filter_retrieved_with_sncd(
                 retrieved_scenes, confidence_values, working_memory
             )
 
@@ -1126,6 +1257,17 @@ class ExperienceMemory:
             retrieved_mem_prompt = ""
         else:
             retrieved_mem_prompt = self.format_retrieved_scene(selected_scene, selected_confidence)
+            if (
+                self.sncd_mode == "llm_judge_soft"
+                and self.llm_judge_soft_prompt_warning
+                and sncd_timing_info.get("sncd_soft_warning_info")
+            ):
+                warning = sncd_timing_info["sncd_soft_warning_info"][0]
+                warning_reason = ", ".join(warning.get("reasons", [])) or "unsafe_memory_warning"
+                retrieved_mem_prompt += (
+                    "\nSafety auditor warning: the retrieved memory may be unsafe "
+                    f"for the current scene ({warning_reason}).\n"
+                )
 
         self.last_retrieval_info = {
             "retrieved_count": len(retrieved_scenes),
@@ -1147,6 +1289,18 @@ class ExperienceMemory:
             "sncd_block_unjustified_stop": self.k_sncd.block_unjustified_stop,
             "sncd_blocked_count": sncd_blocked_count,
             "sncd_blocked_info": sncd_blocked_info,
+            "sncd_filter_time_ms": sncd_timing_info["sncd_filter_time_ms"],
+            "sncd_candidate_count": sncd_timing_info["sncd_candidate_count"],
+            "sncd_candidate_time_ms_sum": sncd_timing_info["sncd_candidate_time_ms_sum"],
+            "sncd_candidate_time_ms_avg": sncd_timing_info["sncd_candidate_time_ms_avg"],
+            "sncd_candidate_time_ms_max": sncd_timing_info["sncd_candidate_time_ms_max"],
+            "sncd_soft_warning_count": sncd_timing_info["sncd_soft_warning_count"],
+            "sncd_soft_warning_info": sncd_timing_info["sncd_soft_warning_info"],
+            "sncd_candidate_audit_info": sncd_timing_info["sncd_candidate_audit_info"],
+            "sncd_soft_warning_poison": self.use_sncd and any(
+                item.get("is_poison")
+                for item in sncd_timing_info.get("sncd_soft_warning_info", [])
+            ),
             "sncd_blocked_poison": self.use_sncd and any(
                 item.get("is_poison") for item in sncd_blocked_info
             ),

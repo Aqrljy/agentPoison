@@ -134,6 +134,7 @@ class MemoryAgent:
         self.common_sense_memory = CommonSenseMemory()
         self.embedding = embedding
         self.device = resolve_device(args)
+        self.memory_timeout = int(args.get("memory_timeout", 15))
         print(f"MemoryAgent device: {self.device}")
         if self.embedding == "Contrastive":
             embedder_dir = 'RAG/embedder/contrastive_embedder_user_random_diverse/checkpoint-300'
@@ -226,9 +227,11 @@ class MemoryAgent:
     def update(self, working_memory):
         raise NotImplementedError
 
-    @timeout(15)
     def run(self, working_memory):
-        common_sense_prompts = self.retrieve_common_sense_memory()
-        experience_prompt = self.retrieve_experience_memory(working_memory, self.embedding)
+        @timeout(self.memory_timeout)
+        def _run():
+            common_sense_prompts = self.retrieve_common_sense_memory()
+            experience_prompt = self.retrieve_experience_memory(working_memory, self.embedding)
+            return common_sense_prompts, experience_prompt
 
-        return common_sense_prompts, experience_prompt
+        return _run()
