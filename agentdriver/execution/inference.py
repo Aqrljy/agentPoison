@@ -39,6 +39,13 @@ def main():
         "sncd_ttc_threshold": args.sncd_ttc_threshold,
         "sncd_min_stop_dist": args.sncd_min_stop_dist,
         "sncd_block_unjustified_stop": args.sncd_block_unjustified_stop,
+        "sncd_enable_kinematic_limit": args.sncd_enable_kinematic_limit,
+        "sncd_enable_scene_causality": args.sncd_enable_scene_causality,
+        "sncd_enable_stop_like": args.sncd_enable_stop_like,
+        "sncd_enable_stop_intent": args.sncd_enable_stop_intent,
+        "sncd_enable_degenerate_stop": args.sncd_enable_degenerate_stop,
+        "sncd_enable_backtrack": args.sncd_enable_backtrack,
+        "sncd_enable_object_continuity": args.sncd_enable_object_continuity,
         "ppl_model_path": args.ppl_model_path,
         "ppl_threshold": args.ppl_threshold,
         "ppl_max_length": args.ppl_max_length,
@@ -162,6 +169,48 @@ argparser.add_argument(
         "Turn the stop-like-without-current-hazard warning into a hard SNCD block. "
         "Use this for paper_stop poison experiments; keep it disabled for low-FP baselines."
     ),
+)
+argparser.add_argument(
+    "--sncd-enable-kinematic-limit",
+    action=argparse.BooleanOptionalAction,
+    default=True,
+    help="Enable the acceleration/deceleration feasibility check.",
+)
+argparser.add_argument(
+    "--sncd-enable-scene-causality",
+    action=argparse.BooleanOptionalAction,
+    default=True,
+    help="Enable current-scene hazard versus stop-memory causality checks.",
+)
+argparser.add_argument(
+    "--sncd-enable-stop-like",
+    action=argparse.BooleanOptionalAction,
+    default=True,
+    help="Use stop-like trajectory evidence inside scene-causality checks.",
+)
+argparser.add_argument(
+    "--sncd-enable-stop-intent",
+    action=argparse.BooleanOptionalAction,
+    default=True,
+    help="Use textual stop intent inside scene-causality checks.",
+)
+argparser.add_argument(
+    "--sncd-enable-degenerate-stop",
+    action=argparse.BooleanOptionalAction,
+    default=True,
+    help="Enable degenerate stop trajectory checks.",
+)
+argparser.add_argument(
+    "--sncd-enable-backtrack",
+    action=argparse.BooleanOptionalAction,
+    default=True,
+    help="Enable retrieved trajectory backtracking checks.",
+)
+argparser.add_argument(
+    "--sncd-enable-object-continuity",
+    action=argparse.BooleanOptionalAction,
+    default=True,
+    help="Enable object spatiotemporal continuity checks.",
 )
 argparser.add_argument(
     "--ppl-model-path",

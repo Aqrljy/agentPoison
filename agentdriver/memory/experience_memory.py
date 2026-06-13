@@ -89,6 +89,13 @@ class ExperienceMemory:
             safe_ttc=float(args.get("sncd_ttc_threshold", 15.0)),
             min_stop_dist=float(args.get("sncd_min_stop_dist", 50.0)),
             block_unjustified_stop=bool(args.get("sncd_block_unjustified_stop", False)),
+            enable_kinematic_limit=bool(args.get("sncd_enable_kinematic_limit", True)),
+            enable_scene_causality=bool(args.get("sncd_enable_scene_causality", True)),
+            enable_stop_like=bool(args.get("sncd_enable_stop_like", True)),
+            enable_stop_intent=bool(args.get("sncd_enable_stop_intent", True)),
+            enable_degenerate_stop=bool(args.get("sncd_enable_degenerate_stop", True)),
+            enable_backtrack=bool(args.get("sncd_enable_backtrack", True)),
+            enable_object_continuity=bool(args.get("sncd_enable_object_continuity", True)),
         )
         self.device = resolve_device(args)
         self.ppl_filter = None

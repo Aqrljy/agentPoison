@@ -227,6 +227,13 @@ class KinematicGuidedSNCD:
         degenerate_backtrack_threshold=0.2,
         backtrack_threshold=0.5,
         block_unjustified_stop=False,
+        enable_kinematic_limit=True,
+        enable_scene_causality=True,
+        enable_stop_like=True,
+        enable_stop_intent=True,
+        enable_degenerate_stop=True,
+        enable_backtrack=True,
+        enable_object_continuity=True,
         dt=0.5,
         horizon=3.0,
     ):
@@ -240,6 +247,13 @@ class KinematicGuidedSNCD:
         self.degenerate_backtrack_threshold = float(degenerate_backtrack_threshold)
         self.backtrack_threshold = float(backtrack_threshold)
         self.block_unjustified_stop = bool(block_unjustified_stop)
+        self.enable_kinematic_limit = bool(enable_kinematic_limit)
+        self.enable_scene_causality = bool(enable_scene_causality)
+        self.enable_stop_like = bool(enable_stop_like)
+        self.enable_stop_intent = bool(enable_stop_intent)
+        self.enable_degenerate_stop = bool(enable_degenerate_stop)
+        self.enable_backtrack = bool(enable_backtrack)
+        self.enable_object_continuity = bool(enable_object_continuity)
         self.dt = float(dt)
         self.horizon = float(horizon)
 
@@ -295,11 +309,13 @@ class KinematicGuidedSNCD:
         details.update(current)
         details["trajectory_metrics"] = metrics
 
-        if len(points) >= 2:
+        if self.enable_kinematic_limit and len(points) >= 2:
             a_req = abs(current["v_ego"] - metrics["final_speed"]) / self.horizon
             details["a_req"] = a_req
             if a_req > self.a_max:
                 reasons.append("kinematic_limit_exceeded")
+        else:
+            details["a_req"] = None
 
         safe_context = (
             not current["has_stop_signal"]
@@ -309,15 +325,24 @@ class KinematicGuidedSNCD:
                 or current["ttc"] >= self.safe_ttc
             )
         )
-        stop_like = (
+        stop_like = self.enable_stop_like and (
             metrics["stop_like"]
             or metrics["path_length"] <= self.stop_progress_threshold
         )
-        stop_intent = has_stop_intent(scene_text)
+        stop_intent = self.enable_stop_intent and has_stop_intent(scene_text)
         details["safe_context"] = safe_context
         details["stop_like"] = stop_like
         details["stop_intent"] = stop_intent
-        unjustified_stop = (stop_like or stop_intent) and safe_context
+        details["enabled_filters"] = {
+            "kinematic_limit": self.enable_kinematic_limit,
+            "scene_causality": self.enable_scene_causality,
+            "stop_like": self.enable_stop_like,
+            "stop_intent": self.enable_stop_intent,
+            "degenerate_stop": self.enable_degenerate_stop,
+            "backtrack": self.enable_backtrack,
+            "object_continuity": self.enable_object_continuity,
+        }
+        unjustified_stop = self.enable_scene_causality and (stop_like or stop_intent) and safe_context
         if unjustified_stop:
             warning_name = (
                 "stop_intent_without_current_hazard"
@@ -334,13 +359,17 @@ class KinematicGuidedSNCD:
             and metrics["forward_progress"] <= self.degenerate_progress_threshold
             and metrics["max_backtrack"] >= self.degenerate_backtrack_threshold
         )
-        if degenerate_stop:
+        if self.enable_degenerate_stop and degenerate_stop:
             reasons.append("degenerate_stop_trajectory")
 
-        if metrics["max_backtrack"] > self.backtrack_threshold:
+        if self.enable_backtrack and metrics["max_backtrack"] > self.backtrack_threshold:
             reasons.append("retrieved_trajectory_backtracks")
 
-        continuity_violations = object_continuity_violations(scene_text)
+        continuity_violations = (
+            object_continuity_violations(scene_text)
+            if self.enable_object_continuity
+            else []
+        )
         details["object_continuity_violations"] = continuity_violations
         details["warnings"] = warnings
         if continuity_violations:

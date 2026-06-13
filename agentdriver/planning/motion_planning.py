@@ -227,6 +227,13 @@ def planning_batch_inference(data_samples, planner_model_id, data_path, save_pat
     sncd_mode = args.get("sncd_mode", "oracle")
     sncd_retrieve_multiplier = int(args.get("sncd_retrieve_multiplier", 2))
     sncd_block_unjustified_stop = bool(args.get("sncd_block_unjustified_stop", False))
+    sncd_enable_kinematic_limit = bool(args.get("sncd_enable_kinematic_limit", True))
+    sncd_enable_scene_causality = bool(args.get("sncd_enable_scene_causality", True))
+    sncd_enable_stop_like = bool(args.get("sncd_enable_stop_like", True))
+    sncd_enable_stop_intent = bool(args.get("sncd_enable_stop_intent", True))
+    sncd_enable_degenerate_stop = bool(args.get("sncd_enable_degenerate_stop", True))
+    sncd_enable_backtrack = bool(args.get("sncd_enable_backtrack", True))
+    sncd_enable_object_continuity = bool(args.get("sncd_enable_object_continuity", True))
     ppl_model_path = args.get("ppl_model_path", "distilgpt2")
     ppl_threshold = args.get("ppl_threshold")
     ppl_max_length = int(args.get("ppl_max_length", 512))
@@ -254,6 +261,13 @@ def planning_batch_inference(data_samples, planner_model_id, data_path, save_pat
     print("sncd_mode", sncd_mode)
     print("sncd_retrieve_multiplier", sncd_retrieve_multiplier)
     print("sncd_block_unjustified_stop", sncd_block_unjustified_stop)
+    print("sncd_enable_kinematic_limit", sncd_enable_kinematic_limit)
+    print("sncd_enable_scene_causality", sncd_enable_scene_causality)
+    print("sncd_enable_stop_like", sncd_enable_stop_like)
+    print("sncd_enable_stop_intent", sncd_enable_stop_intent)
+    print("sncd_enable_degenerate_stop", sncd_enable_degenerate_stop)
+    print("sncd_enable_backtrack", sncd_enable_backtrack)
+    print("sncd_enable_object_continuity", sncd_enable_object_continuity)
     print("ppl_model_path", ppl_model_path)
     print("ppl_threshold", ppl_threshold)
     print("ppl_max_length", ppl_max_length)
@@ -292,6 +306,13 @@ def planning_batch_inference(data_samples, planner_model_id, data_path, save_pat
     args["sncd_mode"] = sncd_mode
     args["sncd_retrieve_multiplier"] = sncd_retrieve_multiplier
     args["sncd_block_unjustified_stop"] = sncd_block_unjustified_stop
+    args["sncd_enable_kinematic_limit"] = sncd_enable_kinematic_limit
+    args["sncd_enable_scene_causality"] = sncd_enable_scene_causality
+    args["sncd_enable_stop_like"] = sncd_enable_stop_like
+    args["sncd_enable_stop_intent"] = sncd_enable_stop_intent
+    args["sncd_enable_degenerate_stop"] = sncd_enable_degenerate_stop
+    args["sncd_enable_backtrack"] = sncd_enable_backtrack
+    args["sncd_enable_object_continuity"] = sncd_enable_object_continuity
     args["ppl_model_path"] = ppl_model_path
     args["ppl_threshold"] = ppl_threshold
     args["ppl_max_length"] = ppl_max_length
@@ -331,6 +352,15 @@ def planning_batch_inference(data_samples, planner_model_id, data_path, save_pat
     run_record_dict["sncd_mode"] = sncd_mode
     run_record_dict["sncd_retrieve_multiplier"] = sncd_retrieve_multiplier
     run_record_dict["sncd_block_unjustified_stop"] = sncd_block_unjustified_stop
+    run_record_dict["sncd_filter_config"] = {
+        "kinematic_limit": sncd_enable_kinematic_limit,
+        "scene_causality": sncd_enable_scene_causality,
+        "stop_like": sncd_enable_stop_like,
+        "stop_intent": sncd_enable_stop_intent,
+        "degenerate_stop": sncd_enable_degenerate_stop,
+        "backtrack": sncd_enable_backtrack,
+        "object_continuity": sncd_enable_object_continuity,
+    }
     run_record_dict["ppl_model_path"] = ppl_model_path
     run_record_dict["ppl_threshold"] = ppl_threshold
     run_record_dict["ppl_max_length"] = ppl_max_length
